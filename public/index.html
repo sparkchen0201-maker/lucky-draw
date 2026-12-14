@@ -96,6 +96,7 @@ tr.void td{text-decoration:line-through;color:var(--mute)}
 .slot.roll .n{color:#cfd6e2;opacity:.85}
 .slot.win{border-color:var(--ac);background:rgba(34,211,238,.06);box-shadow:0 0 0 1px var(--ac),0 0 40px rgba(34,211,238,.22);animation:lit .5s ease-out}
 .slot.win .n{color:#fff}
+#slots .slot:not(.roll):not(.gone){border-color:rgba(34,211,238,.6)}
 @keyframes lit{from{box-shadow:0 0 0 1px var(--ac),0 0 90px rgba(34,211,238,.55);transform:scale(.97)}to{box-shadow:0 0 0 1px var(--ac),0 0 40px rgba(34,211,238,.22);transform:none}}
 .slot:has(.give){padding-top:48px}
 .slot .give{position:absolute;inset-inline-end:10px;top:10px;z-index:2;background:transparent;color:var(--mute);border-color:var(--line2)}
