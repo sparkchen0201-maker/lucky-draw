@@ -745,12 +745,13 @@ async function stopRoll(){if(settling){skip();return}if(stopRoll.busy)return;sto
   $('#go').disabled=true;
   let res;try{res=await commitDraw(p,picks)}catch(x){clearInterval(timer);timer=null;rolling=false;$('#stage').classList.remove('rolling');$('#go').disabled=false;$('#go').textContent='開始抽獎';$('#go').classList.remove('stop');fail(x);return}
   /* the result is stored before anything is shown: a reload mid-animation shows these winners */
-  const docs=res.docs;for(const d of docs)if(!S.draws.some(x=>x.id===d.id))S.draws.push({...d});
+  const docs=res.docs;
   const st={prizeId:p.id,phase:'revealed',batch:res.batch,winners:docs.map(d=>d.personName),at:Date.now()};S.stage=st;
   try{await put('meta/stage',st)}catch(_){}
   const lv=mlv(),grand=lv>0&&docs.length===1&&!numMode()&&isGrand(p);
   if(lv>0){docs.forEach(d=>animHold.add(d.personId));settling=true;skipAnim=false;skipP=new Promise(r=>skipRes=r);$('#stage').classList.add('settling');$('#go').disabled=false;$('#go').textContent='略過動畫';$('#go').classList.remove('stop');$('#go').classList.add('skip');
     try{await settleAll(docs,pl,lv,grand)}finally{settling=false;skipAnim=false;skipP=null;animHold.clear();$('#stage').classList.remove('settling','tense')}}
+  for(const d of docs)if(!S.draws.some(x=>x.id===d.id))S.draws.push({...d});
   clearInterval(timer);timer=null;rolling=false;R=null;$('#stage').classList.remove('rolling');$('#go').disabled=false;$('#go').textContent='開始抽獎';$('#go').classList.remove('stop','skip');
   drawSlots(docs.map(d=>({...d})));$('#stage').classList.remove('idle');
   if(!lv)$$('#slots .slot').forEach(s=>s.classList.add('win'));
