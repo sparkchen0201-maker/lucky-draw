@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<!--
+  Direction B「紫色海報」 token plan
+  Colors
+    violet  #4A2C82  full-bleed waiting screen, phone background, admin header band, the only admin color
+    violet-deep #3B2370  operator bar on violet screens
+    lilac   #D9CCF5  revealed-screen background, secondary text on violet, quiet phone buttons
+    white   #FFFFFF  type on violet, winner cells, admin page
+    ink     #1B1030  all text on light surfaces, grid rules
+    butter  #FFE27A  only the operator's primary 開始抽獎 button
+  Type
+    Noto Sans TC 900, very large, letter-spacing -0.04em: prize themes, names, headlines
+    Noto Sans TC 500/700: small UI text, meta
+    Archivo 800-900 (wdth 62-125): digits and money; condensed width for the 1-133 number pool
+  Layout
+    Poster composition. Waiting: violet field, tiny event title top-left, theme as a giant two-line headline,
+    gift + amount below in white, a huge 剩 5 / 5 名 bottom-right. Revealed: background flips to lilac, winners
+    sit in a hard ink-ruled grid as huge ink names; the leftover cell stays violet and carries the count.
+  Memorable element
+    The color inversion: violet while waiting, lilac/white with ink names once revealed. Nothing else glows or moves.
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>風格 B 紫色海報</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+  /* ---------- wrapper page (neutral) ---------- */
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #F3F2F5; color: #222; font-family: 'Noto Sans TC', system-ui, sans-serif; font-weight: 500; }
+  .page { max-width: 1400px; margin: 0 auto; padding: 32px 24px 80px; }
+  .page-head h1 { margin: 0 0 6px; font-size: 28px; font-weight: 900; }
+  .page-head p { margin: 0 0 12px; color: #444; line-height: 1.6; }
+  .page-head nav { display: flex; gap: 16px; font-size: 15px; }
+  .page-head nav a { color: #4A2C82; }
+  .page-head nav a.on { font-weight: 900; text-decoration: none; color: #1B1030; }
+  section.shot { margin-top: 40px; }
+  section.shot h2 { margin: 0 0 10px; font-size: 16px; font-weight: 700; color: #333; }
+  .fbox { width: 100%; overflow: hidden; }
+  .fbox.narrow { max-width: 360px; }
+  .frame { position: relative; overflow: hidden; }
+
+  /* ---------- tokens ---------- */
+  .frame {
+    --violet: #4A2C82; --violet-deep: #3B2370; --lilac: #D9CCF5; --lilac-dark: #C6B4EE;
+    --white: #FFFFFF; --ink: #1B1030; --ink-soft: #4E4364; --butter: #FFE27A;
+    --cjk: 'Noto Sans TC', sans-serif; --num: 'Archivo', 'Noto Sans TC', sans-serif;
+    font-family: var(--cjk);
+  }
+  .num { font-family: var(--num); font-weight: 900; font-variant-numeric: tabular-nums; }
+
+  /* ---------- big screen shared ---------- */
+  .big { width: 1920px; height: 1080px; }
+  .big .st { position: absolute; left: 0; top: 0; width: 1920px; height: 1020px; padding: 52px 80px 40px; }
+  .big .ev { font-size: 26px; font-weight: 700; display: flex; gap: 28px; }
+
+  /* operator bar */
+  .opbar { position: absolute; left: 0; right: 0; bottom: 0; height: 60px; display: flex; align-items: center; gap: 6px;
+    padding: 0 24px; font-size: 17px; font-weight: 500; }
+  .opbar button, .opbar .ob-sel, .opbar .ob-n { font: inherit; height: 38px; padding: 0 14px; border: 0; background: transparent;
+    color: inherit; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; }
+  .opbar .ob-sel, .opbar .ob-n { border: 1.5px solid currentColor; }
+  .opbar .ob-sel b { font-weight: 700; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+  .opbar .ob-n b { font-family: var(--num); font-weight: 800; min-width: 28px; text-align: center; }
+  .opbar .caret { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid currentColor; }
+  .opbar .ob-go { background: var(--butter); color: var(--ink); font-weight: 900; padding: 0 22px; margin-left: 4px; }
+  .opbar .ob-go.is-done { background: transparent; color: inherit; opacity: .6; border: 1.5px dashed currentColor; font-weight: 700; cursor: default; }
+  .opbar .ob-sp { flex: 1; }
+  .opbar.on-violet { background: var(--violet-deep); color: var(--lilac); }
+  .opbar.on-lilac { background: var(--lilac-dark); color: var(--ink); }
+
+  /* ---------- 1. waiting (violet) ---------- */
+  .s-wait { background: var(--violet); color: var(--white); }
+  .s-wait .ev { color: var(--lilac); }
+  .s-wait .w-theme { margin: 72px 0 0; max-width: 1500px; font-size: 200px; line-height: 1.02; font-weight: 900;
+    letter-spacing: -0.05em; text-wrap: balance; }
+  .s-wait .w-gift { margin-top: 44px; display: flex; align-items: baseline; gap: 48px; }
+  .s-wait .w-name { font-size: 62px; font-weight: 700; letter-spacing: -0.01em; }
+  .s-wait .w-amt { font-size: 112px; letter-spacing: -0.02em; }
+  .s-wait .w-foot { position: absolute; left: 80px; right: 80px; bottom: 36px; display: flex; align-items: flex-end; justify-content: space-between; }
+  .s-wait .w-pool { font-size: 30px; font-weight: 700; color: var(--lilac); padding-bottom: 34px; }
+  .s-wait .w-pool .num { font-size: 44px; color: var(--white); margin: 0 6px; }
+  .s-wait .w-left { display: flex; align-items: baseline; gap: 18px; line-height: .8; }
+  .s-wait .w-left .l1, .s-wait .w-left .l2 { font-size: 72px; font-weight: 900; color: var(--lilac); }
+  .s-wait .w-left .big { font-size: 340px; letter-spacing: -0.04em; }
+
+  /* ---------- revealed screens (lilac) ---------- */
+  .s-rev, .s-top, .s-num { background: var(--lilac); color: var(--ink); }
+  .s-rev .ev, .s-top .ev, .s-num .ev { color: var(--ink-soft); }
+  .donate { font: inherit; font-size: 17px; font-weight: 500; color: var(--ink-soft); background: none; border: 0; padding: 4px 0;
+    text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+
+  /* 2. five names */
+  .s-rev .r-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; }
+  .s-rev .r-theme { margin: 14px 0 0; font-size: 104px; line-height: 1.02; font-weight: 900; letter-spacing: -0.045em; }
+  .s-rev .r-gift { text-align: right; padding-bottom: 8px; }
+  .s-rev .r-gift .g-name { font-size: 40px; font-weight: 700; }
+  .s-rev .r-gift .g-amt { display: block; font-size: 72px; line-height: 1; margin-top: 6px; }
+  .s-rev .r-grid { position: absolute; left: 80px; right: 80px; top: 300px; bottom: 40px; display: grid;
+    grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); gap: 5px; background: var(--ink); border: 5px solid var(--ink); }
+  .s-rev .cell { background: var(--white); padding: 30px 36px 22px; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+  .s-rev .cell .nm { font-weight: 900; line-height: 1; letter-spacing: -0.05em; white-space: nowrap; }
+  .s-rev .cell .row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .s-rev .cell .meta { font-size: 30px; font-weight: 700; display: flex; gap: 22px; }
+  .s-rev .cell .meta .tb { font-weight: 500; color: var(--ink-soft); }
+  .s-rev .cell.count, .s-top .count, .s-num .count { background: var(--violet); color: var(--white); }
+  .count .c-line { display: flex; align-items: baseline; gap: 14px; line-height: .8; }
+  .count .c-w { font-size: 48px; font-weight: 900; color: var(--lilac); }
+  .count .c-n { font-size: 200px; letter-spacing: -0.04em; }
+  .count .c-sub { font-size: 24px; font-weight: 700; color: var(--lilac); }
+
+  /* 3. single top winner */
+  .s-top .t-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 60px; }
+  .s-top .t-left { max-width: 1180px; }
+  .s-top .t-theme { margin: 14px 0 10px; font-size: 84px; line-height: 1.04; font-weight: 900; letter-spacing: -0.045em; }
+  .s-top .t-gift { margin: 0; font-size: 42px; line-height: 1.3; font-weight: 700; text-wrap: balance; }
+  .s-top .t-right { text-align: right; flex: none; }
+  .s-top .t-tag { display: inline-block; background: var(--ink); color: var(--white); font-size: 24px; font-weight: 700; padding: 6px 14px; }
+  .s-top .t-amt { display: block; font-size: 128px; line-height: 1; margin-top: 12px; letter-spacing: -0.03em; }
+  .s-top .t-band { position: absolute; left: 0; right: 0; top: 330px; height: 500px; background: var(--white);
+    border-top: 5px solid var(--ink); border-bottom: 5px solid var(--ink); display: flex; align-items: center; padding: 0 80px; }
+  .s-top .t-name { font-weight: 900; line-height: 1; letter-spacing: -0.06em; white-space: nowrap; }
+  .s-top .t-foot { position: absolute; left: 80px; right: 80px; top: 830px; bottom: 60px; display: flex; justify-content: space-between; align-items: center; }
+  .s-top .t-meta { display: flex; align-items: baseline; gap: 34px; font-size: 44px; font-weight: 900; }
+  .s-top .t-meta .tb { font-weight: 500; }
+  .s-top .count { height: 150px; padding: 0 40px; display: flex; align-items: center; gap: 28px; }
+  .s-top .count .c-n { font-size: 150px; }
+
+  /* 4. number draw */
+  .s-num .n-left { position: absolute; left: 80px; top: 52px; width: 560px; height: 770px; display: flex; flex-direction: column; }
+  .s-num .n-theme { margin: 22px 0 18px; font-size: 64px; line-height: 1.08; font-weight: 900; letter-spacing: -0.045em; }
+  .s-num .n-gift { font-size: 44px; font-weight: 700; }
+  .s-num .n-amt { font-size: 140px; line-height: 1; margin-top: 10px; letter-spacing: -0.03em; }
+  .s-num .n-qty { font-size: 30px; font-weight: 700; margin-top: 10px; }
+  .s-num .count { margin-top: auto; padding: 26px 32px 22px; }
+  .s-num .count .c-n { font-size: 150px; }
+  .s-num .n-grid { position: absolute; left: 690px; right: 80px; top: 52px; height: 770px; display: grid;
+    grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 5px; background: var(--ink); border: 5px solid var(--ink); }
+  .s-num .n-grid div { background: var(--white); display: flex; align-items: center; justify-content: center;
+    font-size: 112px; letter-spacing: -0.03em; line-height: 1; }
+  .s-num .pool { position: absolute; left: 80px; right: 80px; top: 850px; }
+  .s-num .p-head { display: flex; align-items: center; gap: 28px; margin-bottom: 10px; }
+  .s-num .p-label { font-size: 26px; font-weight: 900; white-space: nowrap; }
+  .s-num .p-label .num { font-size: 34px; }
+  .s-num .p-bar { flex: 1; height: 16px; background: var(--lilac-dark); }
+  .s-num .p-bar i { display: block; height: 100%; background: var(--violet); }
+  .s-num .p-key { display: flex; gap: 20px; font-size: 18px; font-weight: 700; white-space: nowrap; }
+  .s-num .p-key span { display: inline-flex; align-items: center; gap: 8px; }
+  .s-num .p-key i { width: 18px; height: 18px; display: inline-block; }
+  .s-num .p-key .k-now { background: var(--violet); }
+  .s-num .p-key s { font-family: var(--num); font-stretch: 75%; font-size: 20px; color: #5E4F82; text-decoration-thickness: 2px; }
+  .s-num .p-key .k-av { border: 2px solid var(--ink); }
+  .s-num .p-grid { display: grid; grid-template-columns: repeat(45, 1fr); grid-auto-rows: 32px; gap: 2px 0; }
+  .s-num .p-grid span { display: flex; align-items: center; justify-content: center; font-family: var(--num); font-stretch: 75%;
+    font-weight: 700; font-size: 21px; font-variant-numeric: tabular-nums; }
+  .s-num .p-grid .old { color: #5E4F82; text-decoration: line-through; text-decoration-thickness: 2px; font-weight: 500; }
+  .s-num .p-grid .now { background: var(--violet); color: var(--white); font-weight: 900; }
+
+  /* ---------- 5. phone ---------- */
+  .s-phone { width: 360px; height: 780px; background: var(--violet); color: var(--white); padding: 18px 18px 18px; display: flex; flex-direction: column; }
+  .s-phone .ph-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--lilac); }
+  .s-phone .ph-top b { color: var(--white); font-weight: 700; font-size: 14px; }
+  .s-phone .ph-hi { margin: 18px 0 14px; font-size: 76px; line-height: .98; font-weight: 900; letter-spacing: -0.06em; }
+  .s-phone .ph-prize { background: var(--white); color: var(--ink); }
+  .s-phone .ph-prize .pp-in { padding: 14px 16px 12px; }
+  .s-phone .pp-theme { font-size: 24px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.15; }
+  .s-phone .pp-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 6px; }
+  .s-phone .pp-name { font-size: 15px; font-weight: 700; }
+  .s-phone .pp-amt { font-size: 30px; letter-spacing: -0.02em; white-space: nowrap; }
+  .s-phone .pp-go { background: var(--ink); color: var(--white); font-size: 16px; font-weight: 900; padding: 10px 16px; }
+  .s-phone h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 700; color: var(--lilac); }
+  .s-phone .now-t { font-size: 17px; font-weight: 900; }
+  .s-phone .now-w { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 15px; font-weight: 500; color: var(--lilac); }
+  .s-phone .now-w .me { color: var(--white); font-weight: 900; text-decoration: underline; text-underline-offset: 3px; }
+  .s-phone .mine { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid var(--lilac); padding-top: 8px; font-size: 15px; font-weight: 700; }
+  .s-phone .mine .num { font-size: 18px; }
+  .s-phone .cheers { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .s-phone .cheers button { font: inherit; height: 68px; border: 0; font-size: 21px; font-weight: 900; color: var(--ink); cursor: pointer; letter-spacing: -0.02em; }
+  .s-phone .cheers button:nth-child(4n+1), .s-phone .cheers button:nth-child(4n+4) { background: var(--white); }
+  .s-phone .cheers button:nth-child(4n+2), .s-phone .cheers button:nth-child(4n+3) { background: var(--lilac); }
+
+  /* ---------- 6. admin ---------- */
+  .s-admin { width: 1440px; height: 900px; background: var(--white); color: var(--ink); font-size: 15px; }
+  .s-admin .a-band { height: 64px; background: var(--violet); color: var(--white); display: flex; align-items: center; padding: 0 40px; gap: 40px; }
+  .s-admin .a-title { font-size: 22px; font-weight: 900; letter-spacing: -0.02em; }
+  .s-admin .a-nav { display: flex; gap: 28px; font-weight: 700; color: var(--lilac); }
+  .s-admin .a-nav .on { color: var(--white); border-bottom: 3px solid var(--white); padding-bottom: 4px; }
+  .s-admin .a-out { margin-left: auto; color: var(--lilac); font-weight: 700; }
+  .s-admin .a-main { padding: 22px 40px 0; }
+  .s-admin .kpis { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 3px solid var(--ink); border-bottom: 1px solid var(--ink); }
+  .s-admin .kpi { padding: 10px 0 12px 18px; border-left: 1px solid var(--ink); }
+  .s-admin .kpi:first-child { border-left: 0; padding-left: 0; }
+  .s-admin .kpi .k-l { font-size: 14px; font-weight: 700; color: var(--ink-soft); }
+  .s-admin .kpi .k-v { font-size: 44px; line-height: 1.05; letter-spacing: -0.02em; }
+  .s-admin .kpi.hl .k-v { color: var(--violet); }
+  .s-admin .tabs { display: flex; gap: 32px; margin-top: 18px; border-bottom: 1px solid #CFC7DC; }
+  .s-admin .tabs span { padding: 10px 0 9px; font-size: 16px; font-weight: 700; color: var(--ink-soft); border-bottom: 4px solid transparent; margin-bottom: -1px; }
+  .s-admin .tabs .on { color: var(--ink); font-weight: 900; border-bottom-color: var(--violet); }
+  .s-admin .a-body { display: grid; grid-template-columns: 1fr 330px; gap: 36px; margin-top: 18px; }
+  .s-admin .a-tt { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .s-admin h2 { margin: 0; font-size: 26px; font-weight: 900; letter-spacing: -0.02em; }
+  .s-admin .btns { display: flex; gap: 8px; }
+  .s-admin .btn { font: inherit; font-weight: 700; font-size: 14px; height: 34px; padding: 0 14px; border: 2px solid var(--ink); background: var(--white); color: var(--ink); cursor: pointer; }
+  .s-admin .btn.pri { background: var(--violet); border-color: var(--violet); color: var(--white); }
+  .s-admin .grp { margin-top: 14px; }
+  .s-admin .g-h { display: flex; align-items: baseline; gap: 16px; padding: 6px 0; }
+  .s-admin .g-h h3 { margin: 0; font-size: 19px; font-weight: 900; letter-spacing: -0.02em; }
+  .s-admin .g-h .g-m { color: var(--ink-soft); font-weight: 700; }
+  .s-admin .g-h .g-c { margin-left: auto; font-weight: 700; }
+  .s-admin .g-h .g-c .num { font-size: 18px; }
+  .s-admin table { width: 100%; border-collapse: collapse; }
+  .s-admin th { text-align: left; font-size: 13px; font-weight: 700; color: var(--ink-soft); padding: 6px 10px 6px 0; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--ink); }
+  .s-admin td { padding: 0 10px 0 0; height: 38px; border-bottom: 1px solid #CFC7DC; font-weight: 500; }
+  .s-admin td.nm { font-weight: 900; }
+  .s-admin td .num { font-weight: 800; font-size: 16px; }
+  .s-admin .st-ok { color: var(--violet); font-weight: 900; }
+  .s-admin .st-don { display: inline-block; background: var(--lilac); color: var(--ink); font-weight: 700; padding: 1px 8px; }
+  .s-admin .st-void { color: #6E6680; font-weight: 700; text-decoration: line-through; }
+  .s-admin tr.dim td { color: #6E6680; }
+  .s-admin .act { color: var(--violet); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; margin-right: 14px; }
+  .s-admin .more { padding: 8px 0; color: var(--ink-soft); font-weight: 700; font-size: 14px; }
+  .s-admin .side { border-top: 3px solid var(--violet); }
+  .s-admin .side h2 { font-size: 22px; margin: 12px 0 12px; }
+  .s-admin .fld { display: block; margin-bottom: 12px; }
+  .s-admin .fld span { display: block; font-size: 13px; font-weight: 700; color: var(--ink-soft); margin-bottom: 4px; }
+  .s-admin .sel { height: 40px; border: 2px solid var(--ink); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-weight: 700; }
+  .s-admin .sel i { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid var(--ink); }
+  .s-admin .side .pr { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
+  .s-admin .side .pr .btn { height: 42px; font-size: 15px; padding: 0 18px; }
+  .s-admin .side .pr b { font-weight: 900; }
+  .s-admin .side .note { font-size: 13px; color: var(--ink-soft); margin: 10px 0 0; line-height: 1.6; }
+  .s-admin .rest { margin-top: 26px; border-top: 1px solid var(--ink); }
+  .s-admin .rest h4 { margin: 10px 0 4px; font-size: 15px; font-weight: 900; }
+  .s-admin .rest div { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #CFC7DC; font-weight: 700; }
+  .s-admin .rest div span:last-child { color: var(--ink-soft); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>風格 B：紫色海報</h1>
+    <p>扁平、大字的活動海報：等待時整面深紫，揭曉時翻成淺紫與白底，得獎名字用粗黑大字排在格線裡，沒有光暈、漸層或特效。</p>
+    <nav><a href="index.html">總覽</a><a href="a.html">風格 A</a><a href="b.html" class="on">風格 B</a><a href="c.html">風格 C</a></nav>
+  </header>
+
+  <section class="shot"><h2>1. 大螢幕：待抽（抽姓名）</h2>
+    <div class="fbox"><div class="frame big s-wait" data-w="1920" data-h="1080" id="scr1"></div></div></section>
+  <section class="shot"><h2>2. 大螢幕：揭曉 5 位（抽姓名）</h2>
+    <div class="fbox"><div class="frame big s-rev" data-w="1920" data-h="1080" id="scr2"></div></div></section>
+  <section class="shot"><h2>3. 大螢幕：頭獎 1 位（長獎品名）</h2>
+    <div class="fbox"><div class="frame big s-top" data-w="1920" data-h="1080" id="scr3"></div></div></section>
+  <section class="shot"><h2>4. 大螢幕：抽號碼（一次 25 個）</h2>
+    <div class="fbox"><div class="frame big s-num" data-w="1920" data-h="1080" id="scr4"></div></div></section>
+  <section class="shot"><h2>5. 手機：中獎頁</h2>
+    <div class="fbox narrow"><div class="frame s-phone" data-w="360" data-h="780" id="scr5"></div></div></section>
+  <section class="shot"><h2>6. 後台：中獎名單</h2>
+    <div class="fbox"><div class="frame s-admin" data-w="1440" data-h="900" id="scr6"></div></div></section>
+</div>
+
+<script src="data.js"></script>
+<script src="frame.js"></script>
+<script>
+(function () {
+  var M = window.MOCK;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function money(n) { return '$' + Number(n).toLocaleString('zh-TW'); }
+  function $(id) { return document.getElementById(id); }
+  function nameSize(name, max, width) { return Math.min(max, Math.floor(width / Math.max(1, Array.from(name).length))); }
+
+  function opbar(p, done, tone) {
+    return '<div class="opbar ' + tone + '">' +
+      '<span class="ob-sel"><span>獎項</span><b>' + esc(p.theme || p.name) + '</b><i class="caret"></i></span>' +
+      '<span class="ob-n"><span>抽</span><b>' + p.qty + '</b><span>名</span></span>' +
+      '<button class="ob-go' + (done ? ' is-done' : '') + '">' + (done ? '本獎已抽完' : '開始抽獎') + '</button>' +
+      '<span class="ob-sp"></span>' +
+      ['復原上一次', '列印本獎領取單', '＋加碼獎', '手機 QR', '全螢幕', '隱藏控制列'].map(function (t) { return '<button>' + t + '</button>'; }).join('') +
+      '</div>';
+  }
+  function countBlock(left, qty, sub) {
+    return '<div class="c-line"><span class="c-w">剩</span><span class="c-n num">' + left + '</span><span class="c-w">/ ' + qty + ' 名</span></div>' +
+      (sub ? '<div class="c-sub">' + sub + '</div>' : '');
+  }
+  function ev() { return '<div class="ev"><span>' + esc(M.event.title) + '</span><span>' + esc(M.event.date) + '</span></div>'; }
+
+  // 1. waiting
+  var np = M.namePrize;
+  $('scr1').innerHTML =
+    '<div class="st">' + ev() +
+      '<h1 class="w-theme">' + esc(np.theme) + '</h1>' +
+      '<div class="w-gift"><span class="w-name">' + esc(np.name) + '</span><span class="w-amt num">' + money(np.amount) + '</span></div>' +
+      '<div class="w-foot"><div class="w-pool">可抽<span class="num">' + M.checkedIn + '</span>人</div>' +
+        '<div class="w-left"><span class="l1">剩</span><span class="big num">' + np.left + '</span><span class="l2">/ ' + np.qty + ' 名</span></div></div>' +
+    '</div>' + opbar(np, false, 'on-violet');
+
+  // 2. five revealed
+  var cells = M.nameWinners.map(function (w) {
+    return '<div class="cell"><div class="nm" style="font-size:' + nameSize(w.name, 170, 500) + 'px">' + esc(w.name) + '</div>' +
+      '<div class="row"><div class="meta"><span>' + esc(w.dept) + '</span><span class="tb">第 ' + esc(w.table) + ' 桌</span></div>' +
+      '<button class="donate">捐出重抽</button></div></div>';
+  }).join('');
+  $('scr2').innerHTML =
+    '<div class="st">' +
+      '<div class="r-head"><div>' + ev() + '<h1 class="r-theme">' + esc(np.theme) + '</h1></div>' +
+        '<div class="r-gift"><div class="g-name">' + esc(np.name) + '</div><span class="g-amt num">' + money(np.amount) + '</span></div></div>' +
+      '<div class="r-grid">' + cells +
+        '<div class="cell count">' + countBlock(0, np.qty, '可抽 ' + (M.checkedIn - M.nameWinners.length) + ' 人') + '</div></div>' +
+    '</div>' + opbar(Object.assign({}, np, { left: 0 }), true, 'on-lilac');
+
+  // 3. top prize
+  var tp = M.topPrize, tw = M.topWinner;
+  $('scr3').innerHTML =
+    '<div class="st">' +
+      '<div class="t-head"><div class="t-left">' + ev() + '<h1 class="t-theme">' + esc(tp.theme) + '</h1><p class="t-gift">' + esc(tp.name) + '</p></div>' +
+        '<div class="t-right">' + (tp.sponsor ? '<span class="t-tag">加碼獎　' + esc(tp.sponsor) + '</span>' : '') +
+        '<span class="t-amt num">' + money(tp.amount) + '</span></div></div>' +
+    '</div>' +
+    '<div class="t-band"><div class="t-name" style="font-size:' + nameSize(tw.name, 470, 1680) + 'px">' + esc(tw.name) + '</div></div>' +
+    '<div class="t-foot"><div class="t-meta"><span>' + esc(tw.dept) + '</span><span class="tb">第 ' + esc(tw.table) + ' 桌</span>' +
+      '<button class="donate">捐出重抽</button></div>' +
+      '<div class="count">' + countBlock(0, tp.qty, '') + '</div></div>' +
+    opbar(Object.assign({}, tp, { left: 0 }), true, 'on-lilac');
+
+  // 4. number draw
+  var nprz = M.numberPrize, now = {}, old = {};
+  M.numberWinners.forEach(function (n) { now[n] = 1; });
+  M.usedBefore.forEach(function (n) { old[n] = 1; });
+  var left = M.numMax - M.numberWinners.length - M.usedBefore.length;
+  var pool = '';
+  for (var i = 1; i <= M.numMax; i++) pool += '<span class="' + (now[i] ? 'now' : old[i] ? 'old' : '') + '">' + i + '</span>';
+  $('scr4').innerHTML =
+    '<div class="n-left">' + ev() +
+      '<h1 class="n-theme">' + esc(nprz.theme) + '</h1>' +
+      '<div class="n-gift">' + esc(nprz.name) + '</div>' +
+      '<div class="n-amt num">' + money(nprz.amount) + '</div>' +
+      '<div class="n-qty">一次抽出 ' + nprz.qty + ' 個號碼</div>' +
+      '<div class="count">' + countBlock(nprz.left, nprz.qty, '') + '</div></div>' +
+    '<div class="n-grid">' + M.numberWinners.map(function (n) { return '<div class="num">' + n + '</div>'; }).join('') + '</div>' +
+    '<div class="pool"><div class="p-head"><div class="p-label">剩餘 <span class="num">' + left + '</span> / ' + M.numMax + ' 個號碼</div>' +
+      '<div class="p-bar"><i style="width:' + (left / M.numMax * 100).toFixed(1) + '%"></i></div>' +
+      '<div class="p-key"><span><i class="k-now"></i>本次抽出</span><span><s>18</s>先前抽出</span><span><i class="k-av"></i>還可抽</span></div></div>' +
+      '<div class="p-grid">' + pool + '</div></div>' +
+    opbar(nprz, true, 'on-lilac');
+
+  // 5. phone
+  var ph = M.phone;
+  $('scr5').innerHTML =
+    '<div class="ph-top"><span>' + esc(M.event.title) + '</span><span><b>' + esc(ph.name) + '</b> ' + esc(ph.emp) + ' 已報到</span></div>' +
+    '<div class="ph-hi">你中獎了</div>' +
+    '<div class="ph-prize"><div class="pp-in"><div class="pp-theme">' + esc(ph.prizeTheme) + '</div>' +
+      '<div class="pp-row"><span class="pp-name">' + esc(ph.prizeName) + '</span><span class="pp-amt num">' + money(ph.amount) + '</span></div></div>' +
+      '<div class="pp-go">請到台前領獎</div></div>' +
+    '<h3>現在抽</h3><div class="now-t">' + esc(ph.now) + '</div>' +
+    '<div class="now-w">' + ph.nowWinners.map(function (n) { return '<span' + (n === ph.name ? ' class="me"' : '') + '>' + esc(n) + '</span>'; }).join('') + '</div>' +
+    '<h3>我的獎項</h3><div class="mine"><span>' + esc(ph.prizeName) + '</span><span class="num">' + money(ph.amount) + '</span></div>' +
+    '<div class="cheers">' + M.cheers.map(function (c) { return '<button>' + esc(c) + '</button>'; }).join('') + '</div>';
+
+  // 6. admin
+  var won = M.prizes.reduce(function (s, p) { return s + p.won; }, 0);
+  var slots = M.prizes.reduce(function (s, p) { return s + p.qty; }, 0);
+  var kpis = [['人員', M.people], ['已報到', M.checkedIn], ['獎項名額', slots], ['已抽出', won, 1], ['捐出重抽', 1]];
+  var p2 = M.prizes[1], p1 = M.prizes[0];
+  var W = M.nameWinners;
+  var nameRows = [
+    [W[0], 'ok'], [W[1], 'don'], [W[2], 'ok'], [W[3], 'ok'], [W[4], 'ok', '重抽補上']
+  ].map(function (r, idx) {
+    var w = r[0], st = r[1];
+    var stHtml = st === 'ok' ? '<span class="st-ok">得獎</span>' : '<span class="st-don">已捐出</span>';
+    var acts = st === 'ok' ? '<span class="act">捐出重抽</span><span class="act">作廢</span>' : '';
+    return '<tr' + (st !== 'ok' ? ' class="dim"' : '') + '><td><span class="num">' + (idx + 1) + '</span></td><td class="nm">' + esc(w.name) + '</td><td>' + esc(w.emp) +
+      '</td><td>' + esc(w.dept) + '</td><td>第 ' + esc(w.table) + ' 桌</td><td>' + stHtml + (r[2] ? ' <span style="color:#4E4364;font-size:13px">' + r[2] + '</span>' : '') + '</td><td>' + acts + '</td></tr>';
+  }).join('');
+  var numRows = M.numberWinners.slice(0, 3).map(function (n, idx) {
+    var voided = idx === 2;
+    return '<tr' + (voided ? ' class="dim"' : '') + '><td><span class="num">' + (idx + 1) + '</span></td><td><span class="num">' + n + '</span> 號</td>' +
+      '<td>' + (voided ? '<span class="st-void">已作廢</span>' : '<span class="st-ok">得獎</span>') + '</td>' +
+      '<td>' + (voided ? '' : '<span class="act">捐出重抽</span><span class="act">作廢</span>') + '</td></tr>';
+  }).join('');
+  function gHead(p, extra) {
+    return '<div class="g-h"><h3>' + esc(p.theme || p.name) + '</h3><span class="g-m">' + esc(p.theme ? p.name : '') + '　' + money(p.amount) + (extra ? '　' + extra : '') + '</span>' +
+      '<span class="g-c">已抽 <span class="num">' + p.won + '</span> / ' + p.qty + '</span></div>';
+  }
+  var rest = M.prizes.filter(function (p) { return p.won === 0; }).map(function (p) {
+    return '<div><span>' + esc(p.theme || p.name) + (p.type === '加碼' ? '（加碼）' : '') + '</span><span>' + p.won + ' / ' + p.qty + '</span></div>';
+  }).join('');
+  $('scr6').innerHTML =
+    '<div class="a-band"><span class="a-title">旺年會抽獎</span><nav class="a-nav"><span>前台抽獎</span><span class="on">後台管理</span><span>手機參加</span></nav><span class="a-out">登出</span></div>' +
+    '<div class="a-main">' +
+      '<div class="kpis">' + kpis.map(function (k) { return '<div class="kpi' + (k[2] ? ' hl' : '') + '"><div class="k-l">' + k[0] + '</div><div class="k-v num">' + k[1] + '</div></div>'; }).join('') + '</div>' +
+      '<div class="tabs">' + ['獎項名單', '人員名單', '中獎名單', '捐獎紀錄', '活動設定'].map(function (t) { return '<span' + (t === '中獎名單' ? ' class="on"' : '') + '>' + t + '</span>'; }).join('') + '</div>' +
+      '<div class="a-body"><div>' +
+        '<div class="a-tt"><h2>中獎名單</h2><div class="btns"><button class="btn">下載列印版</button><button class="btn">下載 CSV</button><button class="btn">複製到 Excel</button></div></div>' +
+        '<div class="grp">' + gHead(p2) +
+          '<table><thead><tr><th style="width:44px">序</th><th>姓名</th><th>員編</th><th>部門</th><th>桌次</th><th>狀態</th><th style="width:180px">操作</th></tr></thead><tbody>' + nameRows + '</tbody></table></div>' +
+        '<div class="grp">' + gHead(p1, '抽號碼') +
+          '<table><thead><tr><th style="width:44px">序</th><th>號碼</th><th>狀態</th><th style="width:180px">操作</th></tr></thead><tbody>' + numRows + '</tbody></table>' +
+          '<div class="more">還有 ' + (p1.won - 3) + ' 筆</div></div>' +
+      '</div>' +
+      '<aside class="side"><h2>領獎回條</h2>' +
+        '<label class="fld"><span>獎項</span><div class="sel">全部獎項<i></i></div></label>' +
+        '<label class="fld"><span>人員類型</span><div class="sel">全部類型<i></i></div></label>' +
+        '<div class="pr"><button class="btn pri">列印領獎回條</button><span>符合 <b class="num">' + won + '</b> 張</span></div>' +
+        '<p class="note">一張 A4 套印四張回條，已捐出與已作廢不列印。</p>' +
+        '<div class="rest"><h4>還沒抽的獎項</h4>' + rest + '</div>' +
+      '</aside></div>' +
+    '</div>';
+
+  window.fitFrames();
+})();
+</script>
+</body>
+</html>

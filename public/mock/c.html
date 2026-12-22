@@ -1,0 +1,437 @@
+<!--
+Token plan — C「白色控制台」
+Colors
+  paper     #FFFFFF  main surfaces, tiles
+  mist      #F2F4F7  left rail, panels, empty slots, earlier-drawn pool numbers
+  graphite  #16181D  primary text, the 2px rule on top of each data board
+  slate     #5B6476  secondary text, labels, quiet operator controls (darkened from #667085 so it passes AA on mist)
+  signal    #2453FF  the only accent: current-prize bar, just-drawn tiles and numbers, primary button, "你中獎了"
+  hairline  #E4E7EC  every border and divider
+  (state only) drawn-grey #A0A7B4 for numbers that were drawn in an earlier round
+Type
+  Noto Sans TC 500/700/900: all Chinese copy; 900 for prize themes and winner names.
+  Inter Tight 500–700 with tabular + lining figures: every number, amount, count and table digit.
+Layout
+  Split screen like the 2026 party screen: a mist rail (420px of 1920) lists every prize in order with 已抽 / 名額,
+  the current one marked by a blue bar; the white main area holds the prize, a ruled data board of big tabular figures,
+  then the winners as an exact grid of tiles. The operator bar is a thin white strip at the bottom of the main area.
+  Admin and phone reuse the same rail / list-row structure.
+Memorable element
+  The number tiles: big, perfectly aligned tabular digits on white tiles with a faint split-flap line through the middle,
+  like a departure board; the same grid logic carries the 1–133 pool (19 x 7), where this round's numbers turn solid blue.
+-->
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>風格 C 白色控制台｜抽獎系統樣式稿</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#FFFFFF; --mist:#F2F4F7; --ink:#16181D; --slate:#5B6476;
+    --signal:#2453FF; --line:#E4E7EC; --old:#A0A7B4;
+    --cjk:'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+    --num:'Inter Tight', 'Noto Sans TC', sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#FAFBFC;color:var(--ink);font-family:var(--cjk);-webkit-font-smoothing:antialiased}
+
+  /* ---------- wrapper page (neutral) ---------- */
+  .page{max-width:1400px;margin:0 auto;padding:40px 32px 80px}
+  .page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;padding-bottom:24px;border-bottom:1px solid var(--line)}
+  .page-head h1{margin:0;font-size:28px;font-weight:900}
+  .page-head p{margin:8px 0 0;color:var(--slate);font-size:15px;line-height:1.6;max-width:720px}
+  .page-nav{display:flex;gap:4px;font-size:14px}
+  .page-nav a{color:var(--ink);text-decoration:none;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:#fff}
+  .page-nav a.cur{border-color:var(--ink);font-weight:700}
+  .sec{margin-top:40px}
+  .sec h2{font-size:16px;font-weight:700;margin:0 0 12px}
+  .sec h2 span{font-weight:400;color:var(--slate);margin-left:10px}
+  .fbox{width:100%;overflow:hidden;border:1px solid var(--line);background:#fff}
+  .fbox.phone{width:362px;max-width:100%}
+  .frame{overflow:hidden;position:relative}
+
+  /* shared number face */
+  .n{font-family:var(--num);font-variant-numeric:tabular-nums lining-nums;font-feature-settings:"tnum" 1,"lnum" 1}
+
+  /* ---------- big screen ---------- */
+  .c-stage{width:1920px;height:1080px;display:grid;grid-template-columns:420px 1fr;background:var(--paper);color:var(--ink);font-family:var(--cjk)}
+  .c-stage .rail{background:var(--mist);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .c-stage .rail-head{padding:44px 36px 28px;border-bottom:1px solid var(--line)}
+  .c-stage .rail-title{font-size:26px;font-weight:700;line-height:1.35}
+  .c-stage .rail-date{font-size:17px;color:var(--slate);margin-top:6px}
+  .c-stage .rail-label{padding:24px 36px 10px;font-size:17px;font-weight:500;color:var(--slate);display:flex;justify-content:space-between}
+  .c-stage .rail-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+  .c-stage .ri{position:relative;display:grid;grid-template-columns:1fr auto;gap:20px;align-items:start;padding:20px 36px;border-bottom:1px solid var(--line)}
+  .c-stage .ri.on{background:var(--paper)}
+  .c-stage .ri.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--signal)}
+  .c-stage .ri-theme{font-size:20px;font-weight:700;line-height:1.4}
+  .c-stage .ri-gift{font-size:16px;color:var(--slate);line-height:1.45;margin-top:3px}
+  .c-stage .ri-tag{display:inline-block;margin-left:8px;padding:0 6px;border:1px solid var(--ink);font-size:13px;font-weight:500;line-height:20px;vertical-align:3px}
+  .c-stage .ri-count{font-size:24px;font-weight:600;white-space:nowrap;line-height:1.2}
+  .c-stage .ri-count small{font-size:24px;color:var(--slate);font-weight:500}
+  .c-stage .ri.done .ri-count{color:var(--slate)}
+  .c-stage .ri.on .ri-count{color:var(--signal)}
+  .c-stage .rail-foot{margin-top:auto;padding:22px 36px;border-top:1px solid var(--line);font-size:17px;color:var(--slate)}
+  .c-stage .rail-foot .n{color:var(--ink);font-weight:600}
+
+  .c-stage .main{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .c-stage .body{flex:1;min-height:0;padding:44px 64px 40px;display:flex;flex-direction:column}
+  .c-stage .meta{display:flex;justify-content:space-between;align-items:baseline;font-size:20px;color:var(--slate)}
+  .c-stage .meta b{color:var(--ink);font-weight:700}
+  .c-stage .tagrow{display:flex;gap:10px;margin-top:24px}
+  .c-stage .tag{font-size:18px;font-weight:700;padding:4px 12px;border:1.5px solid var(--ink)}
+  .c-stage .theme{font-size:96px;font-weight:900;line-height:1.12;margin-top:24px;letter-spacing:-0.005em}
+  .c-stage .gift{font-size:42px;font-weight:500;line-height:1.3;margin-top:14px}
+  .c-stage .board{display:grid;grid-template-columns:repeat(3,1fr);border-top:2px solid var(--ink);margin-top:36px}
+  .c-stage .cell{padding:16px 28px 0;border-left:1px solid var(--line)}
+  .c-stage .cell:first-child{padding-left:0;border-left:0}
+  .c-stage .cell-l{font-size:18px;color:var(--slate)}
+  .c-stage .cell-v{font-size:60px;font-weight:600;line-height:1.15;margin-top:4px;white-space:nowrap}
+  .c-stage .cell-v .u{font-family:var(--cjk);font-size:26px;font-weight:500;color:var(--slate);margin:0 6px}
+  .c-stage .cell-v .u:first-child{margin-left:0}
+  .c-stage .cell-v .of{color:var(--slate);font-weight:500}
+
+  /* name tiles */
+  .c-stage .tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:auto}
+  .c-stage .wt{height:258px;border:1px solid var(--line);border-top:4px solid var(--signal);padding:18px 18px 14px;display:flex;flex-direction:column;min-width:0}
+  .c-stage .wt-table{font-size:20px;color:var(--slate)}
+  .c-stage .wt-table .n{color:var(--ink);font-weight:600;font-size:24px}
+  .c-stage .wt-name{font-size:54px;font-weight:900;line-height:1.15;margin-top:12px;white-space:nowrap}
+  .c-stage .wt-dept{font-size:24px;color:var(--slate);margin-top:6px}
+  .c-stage .wt-act{margin-top:auto;border-top:1px solid var(--line);padding-top:10px;display:flex;justify-content:space-between;font-size:14px;color:var(--slate)}
+  .c-stage .wt-act .n{font-size:14px}
+  .c-stage .wt.empty{background:var(--mist);border-color:var(--mist);align-items:center;justify-content:center;gap:10px}
+  .c-stage .wt.empty .dash{width:64px;height:2px;background:#C9CED8}
+  .c-stage .wt.empty span{font-size:20px;color:var(--slate)}
+
+  /* single winner */
+  .c-stage .gift.long{font-size:50px;max-width:1260px;text-wrap:balance;overflow-wrap:anywhere}
+  .c-stage .theme.mid{font-size:84px}
+  .c-stage .big{margin-top:auto;display:grid;grid-template-columns:1fr auto;align-items:end;gap:40px;border:1px solid var(--line);border-left:8px solid var(--signal);padding:30px 44px 32px}
+  .c-stage .big-l{font-size:20px;color:var(--slate)}
+  .c-stage .big-name{font-size:150px;font-weight:900;line-height:1.05;margin-top:8px}
+  .c-stage .big-r{display:grid;grid-template-columns:auto auto;column-gap:28px;row-gap:10px;align-items:baseline;padding-bottom:12px}
+  .c-stage .big-r dt{font-size:18px;color:var(--slate);text-align:right}
+  .c-stage .big-r dd{margin:0;font-size:36px;font-weight:700}
+  .c-stage .big-r dd.n{font-size:44px;font-weight:600}
+
+  /* number mode */
+  .c-stage .nhead{display:grid;grid-template-columns:1fr auto;gap:48px;align-items:end;margin-top:18px;padding-bottom:20px;border-bottom:2px solid var(--ink)}
+  .c-stage .nhead .theme{font-size:68px;margin-top:0}
+  .c-stage .nhead .gift{font-size:32px;margin-top:8px}
+  .c-stage .nhead .gift .n{font-weight:600;margin-left:18px}
+  .c-stage .nstats{display:flex}
+  .c-stage .nstats .cell{padding:0 0 0 28px;border-left:1px solid var(--line)}
+  .c-stage .nstats .cell:first-child{border-left:0}
+  .c-stage .nstats .cell-v{font-size:48px}
+  .c-stage .nstats .cell-v .u{font-size:22px}
+  .c-stage .ngrid{display:grid;grid-template-columns:repeat(9,1fr);gap:12px;margin-top:24px}
+  .c-stage .nt{position:relative;height:92px;border:1px solid var(--line);border-top:4px solid var(--signal);display:flex;align-items:center;justify-content:center;background:var(--paper)}
+  .c-stage .nt::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--line)}
+  .c-stage .nt span{position:relative;z-index:1;font-size:64px;font-weight:700;line-height:1;letter-spacing:-0.01em}
+  .c-stage .nt.sum{grid-column:span 2;border:0;background:var(--mist);flex-direction:column;align-items:flex-start;justify-content:center;padding:0 22px}
+  .c-stage .nt.sum::after{display:none}
+  .c-stage .nt.sum b{font-size:18px;font-weight:500;color:var(--slate)}
+  .c-stage .nt.sum span{font-size:40px;font-weight:600;margin-top:6px}
+  .c-stage .nt.sum span small{font-size:40px;color:var(--slate);font-weight:500}
+  .c-stage .pool-h{display:flex;align-items:baseline;gap:28px;margin-top:auto;padding-bottom:12px}
+  .c-stage .pool-h .t{font-size:20px;font-weight:700}
+  .c-stage .lg{display:flex;gap:20px;font-size:16px;color:var(--slate)}
+  .c-stage .lg i{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-1px;border:1px solid var(--line);background:var(--paper)}
+  .c-stage .lg i.o{background:var(--mist);border-color:var(--mist)}
+  .c-stage .lg i.s{background:var(--signal);border-color:var(--signal)}
+  .c-stage .pool-h .cnt{margin-left:auto;font-size:20px;color:var(--slate)}
+  .c-stage .pool-h .cnt .n{font-size:34px;font-weight:600;color:var(--ink)}
+  .c-stage .pool{display:grid;grid-template-columns:repeat(19,1fr);gap:6px}
+  .c-stage .pc{height:38px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);background:var(--paper);font-size:22px;font-weight:600}
+  .c-stage .pc.old{background:var(--mist);border-color:var(--mist);color:var(--old);font-weight:500}
+  .c-stage .pc.new{background:var(--signal);border-color:var(--signal);color:#fff;font-weight:700}
+
+  /* operator bar */
+  .c-stage .ctl{flex:none;height:60px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 24px 0 64px;font-size:15px;color:var(--slate);background:var(--paper)}
+  .c-stage .sel{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 30px 0 12px;border:1px solid var(--line);border-radius:6px;color:var(--slate);position:relative;white-space:nowrap}
+  .c-stage .sel b{color:var(--ink);font-weight:500;max-width:240px;overflow:hidden;text-overflow:ellipsis}
+  .c-stage .sel::after{content:"";position:absolute;right:12px;top:14px;width:6px;height:6px;border-right:1.5px solid var(--slate);border-bottom:1.5px solid var(--slate);transform:rotate(45deg)}
+  .c-stage .sel.num{padding-right:12px}
+  .c-stage .sel.num::after{display:none}
+  .c-stage .sel.num b{display:inline-block;min-width:34px;text-align:center;border:1px solid var(--line);border-radius:4px;line-height:24px}
+  .c-stage .btn-p{height:36px;display:inline-flex;align-items:center;padding:0 20px;border-radius:6px;background:var(--signal);color:#fff;font-weight:700}
+  .c-stage .btn-p.done{background:var(--mist);color:var(--slate)}
+  .c-stage .vr{width:1px;height:20px;background:var(--line);margin:0 6px}
+  .c-stage .lnk{padding:0 8px;white-space:nowrap}
+  .c-stage .sp{flex:1}
+
+  /* ---------- phone ---------- */
+  .c-phone{width:360px;height:780px;background:var(--paper);color:var(--ink);font-family:var(--cjk);display:flex;flex-direction:column}
+  .c-phone .top{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line)}
+  .c-phone .top-t{font-size:15px;font-weight:700}
+  .c-phone .top-me{font-size:13px;color:var(--slate);text-align:right;line-height:1.35}
+  .c-phone .top-me b{color:var(--ink);font-weight:700}
+  .c-phone .win{margin:16px 16px 0;background:var(--signal);color:#fff;padding:20px 20px 16px;border-radius:8px}
+  .c-phone .win-h{font-size:40px;font-weight:900;line-height:1.1}
+  .c-phone .win-theme{font-size:15px;font-weight:500;margin-top:14px}
+  .c-phone .win-gift{font-size:21px;font-weight:700;line-height:1.35;margin-top:2px}
+  .c-phone .win-amt{font-size:30px;font-weight:600;margin-top:6px}
+  .c-phone .win-go{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.45);font-size:17px;font-weight:700}
+  .c-phone .sec-h{display:flex;justify-content:space-between;align-items:baseline;padding:18px 20px 8px;font-size:13px;color:var(--slate)}
+  .c-phone .row{padding:12px 20px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;align-items:center}
+  .c-phone .row:last-child{border-bottom:1px solid var(--line)}
+  .c-phone .row-t{font-size:16px;font-weight:700;line-height:1.35}
+  .c-phone .row-s{font-size:13px;color:var(--slate);margin-top:2px}
+  .c-phone .row-r{text-align:right;white-space:nowrap}
+  .c-phone .row-r .n{font-size:17px;font-weight:600}
+  .c-phone .names{display:flex;flex-wrap:wrap;gap:6px 14px;padding:0 20px 12px;font-size:16px}
+  .c-phone .names .me{color:var(--signal);font-weight:700}
+  .c-phone .cheers{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 20px 20px}
+  .c-phone .ch{height:68px;border-radius:8px;background:var(--mist);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700}
+
+  /* ---------- admin ---------- */
+  .c-admin{width:1440px;height:900px;display:grid;grid-template-columns:248px 1fr;background:var(--paper);color:var(--ink);font-family:var(--cjk)}
+  .c-admin .rail{background:var(--mist);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:28px 0 20px}
+  .c-admin .app{padding:0 24px 22px;border-bottom:1px solid var(--line)}
+  .c-admin .app b{display:block;font-size:18px;font-weight:900}
+  .c-admin .app span{display:block;font-size:13px;color:var(--slate);margin-top:4px}
+  .c-admin .grp{padding:20px 24px 6px;font-size:13px;color:var(--slate)}
+  .c-admin .nav{list-style:none;margin:0;padding:0}
+  .c-admin .nav li{position:relative;padding:9px 24px;font-size:15px}
+  .c-admin .nav li.on{background:var(--paper);font-weight:700}
+  .c-admin .nav li.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--signal)}
+  .c-admin .nav li .n{float:right;color:var(--slate);font-size:14px;font-weight:500}
+  .c-admin .rail .out{margin-top:auto;padding:12px 24px 0;border-top:1px solid var(--line);font-size:14px;color:var(--slate)}
+  .c-admin .main{padding:28px 40px;min-width:0;display:flex;flex-direction:column;gap:20px}
+  .c-admin .head{display:flex;justify-content:space-between;align-items:center}
+  .c-admin h3{margin:0;font-size:28px;font-weight:900}
+  .c-admin .acts{display:flex;gap:8px}
+  .c-admin .b2{height:34px;display:inline-flex;align-items:center;padding:0 14px;border:1px solid var(--line);border-radius:6px;font-size:14px;background:var(--paper)}
+  .c-admin .b1{height:34px;display:inline-flex;align-items:center;padding:0 16px;border-radius:6px;font-size:14px;font-weight:700;background:var(--signal);color:#fff}
+  .c-admin .kpi{display:grid;grid-template-columns:repeat(5,1fr);border-top:2px solid var(--ink);border-bottom:1px solid var(--line)}
+  .c-admin .k{padding:12px 20px 14px;border-left:1px solid var(--line)}
+  .c-admin .k:first-child{border-left:0;padding-left:0}
+  .c-admin .k-l{font-size:13px;color:var(--slate)}
+  .c-admin .k-v{font-size:40px;font-weight:600;line-height:1.15;margin-top:2px}
+  .c-admin .rc{display:flex;align-items:center;gap:12px;background:var(--mist);padding:12px 16px}
+  .c-admin .rc .t{font-size:15px;font-weight:700;margin-right:8px}
+  .c-admin .sel{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 30px 0 12px;border:1px solid var(--line);border-radius:6px;font-size:14px;color:var(--slate);background:var(--paper);position:relative}
+  .c-admin .sel b{color:var(--ink);font-weight:500}
+  .c-admin .sel::after{content:"";position:absolute;right:12px;top:12px;width:6px;height:6px;border-right:1.5px solid var(--slate);border-bottom:1.5px solid var(--slate);transform:rotate(45deg)}
+  .c-admin .rc .m{margin-left:auto;font-size:14px;color:var(--slate)}
+  .c-admin .rc .m .n{font-size:22px;font-weight:600;color:var(--ink);margin-right:2px}
+  .c-admin table{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed}
+  .c-admin col.c1{width:23%} .c-admin col.c2{width:17%} .c-admin col.c3{width:9%} .c-admin col.c4{width:12%} .c-admin col.c5{width:14%} .c-admin col.c6{width:25%}
+  .c-admin th{font-weight:500;color:var(--slate);text-align:left;padding:8px 12px;border-bottom:1px solid var(--ink);font-size:13px}
+  .c-admin td{padding:0 12px;height:36px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .c-admin .r{text-align:right}
+  .c-admin td.n, .c-admin td .n{font-size:15px}
+  .c-admin tr.g td{height:46px;background:var(--paper);border-bottom:1px solid var(--line);padding-top:10px;vertical-align:bottom}
+  .c-admin tr.g .gt{font-size:16px;font-weight:700}
+  .c-admin tr.g .gs{color:var(--slate);margin-left:12px}
+  .c-admin tr.g .gc{font-weight:600;font-size:16px}
+  .c-admin tr.g .gc small{color:var(--slate);font-weight:500;font-size:16px}
+  .c-admin tr.more td{color:var(--slate);font-size:13px;height:32px}
+  .c-admin .st{display:inline-block;padding:0 8px;line-height:22px;font-size:13px;border-radius:4px}
+  .c-admin .st.ok{background:var(--ink);color:#fff}
+  .c-admin .st.give{background:var(--mist);color:var(--ink)}
+  .c-admin .st.void{border:1px solid var(--line);color:var(--slate)}
+  .c-admin tr.voided .who{color:var(--slate);text-decoration:line-through}
+  .c-admin .ra{color:var(--slate);margin-left:14px}
+  .c-admin .ra:first-child{margin-left:0}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>風格 C　白色控制台</h1>
+      <p>白底、淡灰側欄、唯一的訊號藍；科技感來自精準的格線與等寬數字，像發表會主視覺遇上機場航班看板，沒有任何特效。</p>
+    </div>
+    <nav class="page-nav">
+      <a href="index.html">總覽</a><a href="a.html">風格 A</a><a href="b.html">風格 B</a><a class="cur" href="c.html">風格 C</a>
+    </nav>
+  </header>
+
+  <section class="sec"><h2>大螢幕・待抽<span>抽姓名，還沒抽出得獎者，下方是操作控制列</span></h2>
+    <div class="fbox"><div class="frame c-stage" data-w="1920" data-h="1080" id="s1"></div></div></section>
+  <section class="sec"><h2>大螢幕・揭曉 5 位<span>抽姓名，5 位一起揭曉，每格右下有不搶眼的捐出重抽</span></h2>
+    <div class="fbox"><div class="frame c-stage" data-w="1920" data-h="1080" id="s2"></div></div></section>
+  <section class="sec"><h2>大螢幕・頭獎 1 位<span>長獎品名自動換行</span></h2>
+    <div class="fbox"><div class="frame c-stage" data-w="1920" data-h="1080" id="s3"></div></div></section>
+  <section class="sec"><h2>大螢幕・抽號碼<span>一次揭曉 25 個號碼，下方號碼池 1 到 133</span></h2>
+    <div class="fbox"><div class="frame c-stage" data-w="1920" data-h="1080" id="s4"></div></div></section>
+  <section class="sec"><h2>手機・中獎頁<span>360 寬</span></h2>
+    <div class="fbox phone"><div class="frame c-phone" data-w="360" data-h="780" id="s5"></div></div></section>
+  <section class="sec"><h2>後台・中獎名單<span>含領獎回條列印</span></h2>
+    <div class="fbox"><div class="frame c-admin" data-w="1440" data-h="900" id="s6"></div></div></section>
+</div>
+
+<script src="data.js"></script>
+<script src="frame.js"></script>
+<script>
+(function () {
+  var M = window.MOCK;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function money(v) { return '$' + Number(v).toLocaleString('zh-TW'); }
+  function N(v, cls) { return '<span class="n' + (cls ? ' ' + cls : '') + '">' + esc(v) + '</span>'; }
+  function $(id) { return document.getElementById(id); }
+
+  /* ---------- big screen parts ---------- */
+  function rail(cur, wonNow) {
+    var items = M.prizes.map(function (p) {
+      var on = p.name === cur.name;
+      var won = on ? wonNow : p.won;
+      var done = won >= p.qty;
+      var title = p.theme || p.name;
+      return '<li class="ri' + (on ? ' on' : '') + (done && !on ? ' done' : '') + '">' +
+        '<div><div class="ri-theme">' + esc(title) + (p.type === '加碼' ? '<span class="ri-tag">加碼</span>' : '') + '</div>' +
+        (p.theme ? '<div class="ri-gift">' + esc(p.name) + '</div>' : '') + '</div>' +
+        '<div class="ri-count n">' + won + '<small> / ' + p.qty + '</small></div></li>';
+    }).join('');
+    return '<aside class="rail">' +
+      '<div class="rail-head"><div class="rail-title">' + esc(M.event.title) + '</div><div class="rail-date">' + esc(M.event.date) + '</div></div>' +
+      '<div class="rail-label"><span>獎項</span><span>已抽 / 名額</span></div>' +
+      '<ul class="rail-list">' + items + '</ul>' +
+      '<div class="rail-foot">已報到 ' + N(M.checkedIn) + ' / ' + N(M.people) + ' 人</div></aside>';
+  }
+  function ctl(p, n, done) {
+    return '<div class="ctl">' +
+      '<span class="sel">獎項 <b>' + esc(p.theme || p.name) + '</b></span>' +
+      '<span class="sel num">抽 <b class="n">' + n + '</b> 名</span>' +
+      '<span class="btn-p' + (done ? ' done' : '') + '">' + (done ? '本獎已抽完' : '開始抽獎') + '</span>' +
+      '<span class="vr"></span><span class="lnk">復原上一次</span><span class="lnk">列印本獎領取單</span><span class="lnk">＋加碼獎</span>' +
+      '<span class="sp"></span><span class="lnk">手機 QR</span><span class="lnk">全螢幕</span><span class="lnk">隱藏控制列</span></div>';
+  }
+  function meta(mode) {
+    return '<div class="meta"><span><b>' + esc(mode) + '</b></span><span>' + esc(M.event.sub) + '</span></div>';
+  }
+  function board(p, left) {
+    return '<div class="board">' +
+      '<div class="cell"><div class="cell-l">獎項價值</div><div class="cell-v n">' + money(p.amount) + '</div></div>' +
+      '<div class="cell"><div class="cell-l">剩餘名額</div><div class="cell-v"><span class="u">剩</span>' + N(left) + '<span class="n of"> / ' + p.qty + '</span><span class="u">名</span></div></div>' +
+      '<div class="cell"><div class="cell-l">可抽人數</div><div class="cell-v">' + N(M.checkedIn) + '<span class="u">人</span></div></div></div>';
+  }
+  function nameTile(w) {
+    return '<div class="wt"><div class="wt-table">第 ' + N(w.table) + ' 桌</div>' +
+      '<div class="wt-name">' + esc(w.name) + '</div><div class="wt-dept">' + esc(w.dept) + '</div>' +
+      '<div class="wt-act">' + N(w.emp) + '<span>捐出重抽</span></div></div>';
+  }
+  function emptyTile() { return '<div class="wt empty"><div class="dash"></div><span>待抽</span></div>'; }
+  function stage(p, wonNow, body, n, done) {
+    return rail(p, wonNow) + '<main class="main"><div class="body">' + body + '</div>' + ctl(p, n, done) + '</main>';
+  }
+
+  /* 1. waiting */
+  var np = M.namePrize;
+  var tiles1 = ''; for (var i = 0; i < np.qty; i++) tiles1 += emptyTile();
+  $('s1').innerHTML = stage(np, 0,
+    meta('抽姓名') +
+    '<div class="theme">' + esc(np.theme) + '</div><div class="gift">' + esc(np.name) + '</div>' +
+    board(np, np.left) + '<div class="tiles">' + tiles1 + '</div>', np.qty, false);
+
+  /* 2. revealed */
+  $('s2').innerHTML = stage(np, M.nameWinners.length,
+    meta('抽姓名') +
+    '<div class="theme">' + esc(np.theme) + '</div><div class="gift">' + esc(np.name) + '</div>' +
+    board(np, 0) + '<div class="tiles">' + M.nameWinners.map(nameTile).join('') + '</div>', np.qty, true);
+
+  /* 3. top prize */
+  var tp = M.topPrize, tw = M.topWinner;
+  $('s3').innerHTML = stage(tp, 1,
+    meta('加碼獎') +
+    '<div class="tagrow"><span class="tag">' + esc(tp.sponsor) + '</span></div>' +
+    '<div class="theme mid">' + esc(tp.theme) + '</div><div class="gift long">' + esc(tp.name) + '</div>' +
+    board(tp, 0) +
+    '<div class="big"><div><div class="big-l">得獎者</div><div class="big-name">' + esc(tw.name) + '</div></div>' +
+    '<dl class="big-r"><dt>部門</dt><dd>' + esc(tw.dept) + '</dd><dt>桌次</dt><dd>第 ' + N(tw.table) + ' 桌</dd><dt>員編</dt><dd class="n">' + esc(tw.emp) + '</dd></dl></div>',
+    tp.qty, true);
+
+  /* 4. number draw */
+  var up = M.numberPrize, wins = M.numberWinners;
+  var winSet = {}, oldSet = {};
+  wins.forEach(function (x) { winSet[x] = 1; });
+  M.usedBefore.forEach(function (x) { oldSet[x] = 1; });
+  var cells = '';
+  for (var k = 1; k <= M.numMax; k++) {
+    cells += '<div class="pc n' + (winSet[k] ? ' new' : oldSet[k] ? ' old' : '') + '">' + k + '</div>';
+  }
+  var drawn = Object.keys(winSet).length + Object.keys(oldSet).length;
+  var remain = M.numMax - drawn;
+  $('s4').innerHTML = stage(up, wins.length,
+    meta('抽號碼') +
+    '<div class="nhead"><div><div class="theme">' + esc(up.theme) + '</div><div class="gift">' + esc(up.name) + N(money(up.amount)) + '</div></div>' +
+    '<div class="nstats"><div class="cell"><div class="cell-l">剩餘名額</div><div class="cell-v"><span class="u">剩</span>' + N(up.left) + '<span class="n of"> / ' + up.qty + '</span><span class="u">名</span></div></div></div></div>' +
+    '<div class="ngrid">' + wins.map(function (x) { return '<div class="nt"><span class="n">' + x + '</span></div>'; }).join('') +
+    '<div class="nt sum"><b>本次抽出</b><span class="n">' + wins.length + '<small> 個號碼</small></span></div></div>' +
+    '<div class="pool-h"><span class="t">號碼池</span><span class="lg"><span><i></i>可抽</span><span><i class="o"></i>先前已抽</span><span><i class="s"></i>本次抽出</span></span>' +
+    '<span class="cnt">剩餘 ' + N(remain) + ' / ' + N(M.numMax) + ' 個號碼</span></div>' +
+    '<div class="pool">' + cells + '</div>',
+    up.qty, true);
+
+  /* 5. phone */
+  var ph = M.phone;
+  $('s5').innerHTML =
+    '<div class="top"><div class="top-t">' + esc(M.event.title) + '</div><div class="top-me"><b>' + esc(ph.name) + '</b> ' + N(ph.emp) + '<br>已報到</div></div>' +
+    '<div class="win"><div class="win-h">你中獎了</div><div class="win-theme">' + esc(ph.prizeTheme) + '</div>' +
+    '<div class="win-gift">' + esc(ph.prizeName) + '</div><div class="win-amt n">' + money(ph.amount) + '</div>' +
+    '<div class="win-go">請到台前領獎</div></div>' +
+    '<div class="sec-h"><span>現在抽</span><span>' + esc(ph.now) + '</span></div>' +
+    '<div class="names">' + ph.nowWinners.map(function (x) { return x === ph.name ? '<span class="me">' + esc(x) + '（你）</span>' : '<span>' + esc(x) + '</span>'; }).join('') + '</div>' +
+    '<div class="sec-h"><span>我的獎項</span><span>' + N(1) + ' 項</span></div>' +
+    '<div class="row"><div><div class="row-t">' + esc(ph.prizeName) + '</div><div class="row-s">' + esc(ph.prizeTheme) + '</div></div>' +
+    '<div class="row-r">' + N(money(ph.amount)) + '<div class="row-s">待領獎</div></div></div>' +
+    '<div class="sec-h"><span>幫台上加油</span></div>' +
+    '<div class="cheers">' + M.cheers.map(function (c) { return '<div class="ch">' + esc(c) + '</div>'; }).join('') + '</div>';
+
+  /* 6. admin */
+  var wonTotal = M.prizes.reduce(function (s, p) { return s + p.won; }, 0);
+  var slotTotal = M.prizes.reduce(function (s, p) { return s + p.qty; }, 0);
+  var kpis = [['人員', M.people], ['已報到', M.checkedIn], ['獎項名額', slotTotal], ['已抽出', wonTotal], ['捐出重抽', 1]];
+  var rowsByOrder = {
+    1: { rows: M.numberWinners.slice(0, 3).map(function (x) { return { who: x + ' 號', dept: '憑號碼領取', table: '', st: 'ok' }; }), more: M.numberWinners.length - 3 },
+    2: { rows: [
+      { who: '李宜蓁', dept: '餐飲部', table: '6', st: 'ok' },
+      { who: '黃冠廷', dept: '新社園區', table: '8', st: 'give' },
+      { who: '吳思妤', dept: '尖石園區', table: '10', st: 'ok' },
+      { who: '周子豪', dept: '財務部', table: '1', st: 'void' }] }
+  };
+  var stName = { ok: '得獎', give: '已捐出', void: '已作廢' };
+  var body = M.prizes.map(function (p) {
+    var g = '<tr class="g"><td colspan="3"><span class="gt">' + esc(p.theme || p.name) + '</span>' + (p.theme ? '<span class="gs">' + esc(p.name) + '</span>' : '') +
+      (p.type === '加碼' ? '<span class="gs">加碼</span>' : '') + '</td>' +
+      '<td class="r n">' + money(p.amount) + '</td><td></td><td class="r"><span class="n gc">' + p.won + '<small> / ' + p.qty + '</small></span></td></tr>';
+    var d = rowsByOrder[p.order];
+    if (!d) return p.order <= 3 ? g + '<tr class="more"><td colspan="6">尚未抽出</td></tr>' : '';
+    var rs = d.rows.map(function (r) {
+      return '<tr' + (r.st === 'void' ? ' class="voided"' : '') + '><td><span class="who">' + esc(r.who) + '</span></td><td>' + esc(r.dept) + '</td>' +
+        '<td class="r">' + (r.table ? N(r.table) : '') + '</td><td class="r n">' + money(p.amount) + '</td>' +
+        '<td><span class="st ' + r.st + '">' + stName[r.st] + '</span></td>' +
+        '<td class="r">' + (r.st === 'ok' ? '<span class="ra">捐出重抽</span><span class="ra">作廢</span>' : '<span class="ra">復原</span>') + '</td></tr>';
+    }).join('');
+    if (d.more) rs += '<tr class="more"><td colspan="6">還有 ' + N(d.more) + ' 筆，展開全部</td></tr>';
+    return g + rs;
+  }).join('');
+  var navTabs = [['獎項名單', M.prizes.length], ['人員名單', M.people], ['中獎名單', wonTotal], ['捐獎紀錄', 1], ['活動設定', '']];
+  $('s6').innerHTML =
+    '<aside class="rail"><div class="app"><b>抽獎系統</b><span>' + esc(M.event.title) + '</span></div>' +
+    '<div class="grp">切換</div><ul class="nav"><li>前台抽獎</li><li class="on">後台管理</li><li>手機參加</li></ul>' +
+    '<div class="grp">後台管理</div><ul class="nav">' + navTabs.map(function (t) {
+      return '<li' + (t[0] === '中獎名單' ? ' class="on"' : '') + '>' + t[0] + (t[1] !== '' ? N(t[1]) : '') + '</li>';
+    }).join('') + '</ul>' +
+    '<div class="out">登出</div></aside>' +
+    '<main class="main">' +
+    '<div class="head"><h3>中獎名單</h3><div class="acts"><span class="b2">下載列印版</span><span class="b2">下載 CSV</span><span class="b2">複製到 Excel</span></div></div>' +
+    '<div class="kpi">' + kpis.map(function (k) { return '<div class="k"><div class="k-l">' + k[0] + '</div><div class="k-v n">' + k[1] + '</div></div>'; }).join('') + '</div>' +
+    '<div class="rc"><span class="t">領獎回條</span><span class="sel">獎項 <b>全部獎項</b></span><span class="sel">人員類型 <b>全部</b></span>' +
+    '<span class="b1">列印領獎回條</span><span class="m">符合 ' + N(wonTotal) + ' 張</span></div>' +
+    '<table><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"><col class="c5"><col class="c6"></colgroup>' +
+    '<thead><tr><th>中獎</th><th>部門</th><th class="r">桌次</th><th class="r">價值</th><th>狀態</th><th class="r">操作</th></tr></thead>' +
+    '<tbody>' + body + '</tbody></table></main>';
+
+  if (window.fitFrames) window.fitFrames();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { window.fitFrames && window.fitFrames(); });
+})();
+</script>
+</body>
+</html>
