@@ -16,5 +16,5 @@ const F={
 };
 try{localStorage.setItem('lottery.adm','preview')}catch(_){}
 window.supabase={createClient:()=>({rpc:async(fn,a)=>{try{return{data:F[fn]?F[fn](a||{}):null,error:null}}catch(e){return{data:null,error:{message:e.message}}}},channel:()=>{const c={on:()=>c,subscribe:()=>c,send:()=>Promise.resolve('ok')};return c}})};
-window.LD_CFG={url:'https://preview.invalid',key:'preview'};
+window.LD_CFG={url:'https://preview.invalid',key:'preview'};window.LD_PREVIEW=true;
 })();

@@ -225,6 +225,11 @@ td .row{flex-wrap:nowrap;gap:6px}
 #ctrl button.ghost{min-height:46px;padding:6px 14px;font-size:16px;border-color:transparent;color:var(--ink)}
 #ctrl button.ghost:hover{border-color:var(--line2);background:var(--mist)}
 #stage.hide #ctrl{display:none}
+@media(min-width:900px){#ctrl{flex-wrap:nowrap}#ctrl>*{flex-shrink:0}#ctrl select{flex:0 1 380px;min-width:140px;max-width:none;text-overflow:ellipsis}}
+@media(min-width:900px) and (max-width:1600px){#ctrl{gap:4px;padding:8px 14px}#ctrl label{gap:6px}#ctrl input{width:64px}#ctrl button.ghost{padding:6px 8px;font-size:15px}#ctrl #go{min-width:120px;font-size:17px;letter-spacing:.04em}#ctrl .vr{margin:0 2px}}
+#demo-tag{position:fixed;top:10px;right:12px;z-index:40;padding:3px 10px;border:1px solid var(--line2);border-radius:999px;background:var(--paper);color:var(--slate);font-size:13px;letter-spacing:.06em;pointer-events:none}
+#demo-tag[hidden]{display:none}
+@media print{#demo-tag{display:none!important}}
 #qrbox{position:absolute;inset-inline-end:24px;bottom:96px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-top:4px solid var(--signal);padding:14px;text-align:center;display:none;z-index:3}
 #qrbox.on{display:block}
 #qr img,#qr canvas{display:block;width:200px;height:200px}
@@ -288,6 +293,7 @@ td .row{flex-wrap:nowrap;gap:6px}
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
+<div id="demo-tag" hidden>示範資料</div>
 <header id="top"><div class="wrap">
   <h1 id="t-title">尾牙春酒抽獎</h1>
   <nav>
@@ -492,8 +498,7 @@ td .row{flex-wrap:nowrap;gap:6px}
 
 <script src="vendor/qrcode.min.js"></script>
 <script src="vendor/supabase.js"></script>
-<script src="config.js"></script>
-<script src="preview-mock.js"></script>
+<script src="config.js"></script><script src="preview-mock.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s),$$=(s,r)=>[...(r||document).querySelectorAll(s)];
@@ -549,7 +554,7 @@ const deptList=()=>[...new Set(S.people.map(x=>x.dept||'').filter(Boolean))].sor
 const rosterText=p=>(p.keepWinners?'保留已中獎者':'移除已中獎者')+((p.depts||[]).length?'・限 '+p.depts.join('、'):'・全部人');
 
 /* ---------- render ---------- */
-let rq=0;function render(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;const t=S.cfg.title||'尾牙春酒抽獎';$('#t-title').textContent=t;$('#s-title').textContent=t;$('#m-title').textContent=t;$('#m-sub').textContent=S.cfg.sub||'';$('#s-sub2').textContent=S.cfg.sub||'';if(view==='admin')rAdmin();if(view==='stage')rStage();if(view==='m')rMobile()})}
+let rq=0;function render(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;const t=S.cfg.title||'尾牙春酒抽獎';$('#t-title').textContent=t;$('#s-title').textContent=t;$('#m-title').textContent=t;$('#m-sub').textContent=S.cfg.sub||'';$('#s-sub2').textContent=S.cfg.sub||'';$('#demo-tag').hidden=!(window.LD_PREVIEW||S.people.some(x=>x.demo||/^（示範）/.test(x.name||'')));if(view==='admin')rAdmin();if(view==='stage')rStage();if(view==='m')rMobile()})}
 let tab='prizes',cfSig='';
 function rAdmin(){
   const ppl=S.people,act=active();
@@ -618,7 +623,7 @@ $('#clr-draws').onclick=async()=>{if(!await ask(`清除全部 ${S.draws.length} 
 $('#clr-all').onclick=async()=>{if(!await ask('清空全部獎項、人員與中獎紀錄？這無法復原。','全部清空'))return;try{await many([...S.draws.map(d=>()=>del('draws/'+d.id)),...S.people.map(d=>()=>del('people/'+d.id)),...S.prizes.map(d=>()=>del('prizes/'+d.id))]);await put('meta/stage',{phase:'idle',prizeId:null,at:Date.now()});toast('已清空')}catch(x){fail(x)}};
 $('#demo').onclick=async()=>{if((S.people.length||S.prizes.length)&&!await ask('已經有資料了，還要再加入示範資料嗎？','加入'))return;
   const sur='王陳林李張黃吳劉蔡楊許鄭謝郭洪曾邱廖賴周'.split(''),giv='小明 美玲 志豪 雅婷 家豪 怡君 冠廷 佳穎 俊傑 淑芬 建宏 欣怡 宗翰 詩涵 承恩 曉雯 品妤 柏宇 心怡 子軒'.split(' '),dep=['資訊部','行銷部','營運部','財務部','人資部','新社園區','尖石園區'];
-  const ppl=Array.from({length:48},(_,i)=>({empNo:'T'+String(i+1).padStart(3,'0'),name:'（示範）'+sur[i%20]+giv[(i*7)%20],dept:dep[i%7],table:String(1+(i%8)),kind:i%4===3?'兼職':'正職',eligible:true,checkedIn:false}));
+  const ppl=Array.from({length:48},(_,i)=>({empNo:'T'+String(i+1).padStart(3,'0'),name:sur[i%20]+giv[(i*7+Math.floor(i/20))%20],demo:true,dept:dep[i%7],table:String(1+(i%8)),kind:i%4===3?'兼職':'正職',eligible:true,checkedIn:false}));
   const pz=[['頭獎 現金',1,30000],['二獎 Switch 2',2,12000],['三獎 iPad',3,10000],['四獎 禮券',5,3000],['普獎 禮券',10,1000]];
   try{await many([...pz.map((p,i)=>()=>put('prizes/'+uid(),{name:p[0],qty:p[1],amount:p[2],sponsor:'',type:'normal',keepWinners:false,depts:[],order:pz.length-i,createdAt:Date.now()+i})),...ppl.map(x=>()=>put('people/'+uid(),x))],(d,t)=>toast(`載入中 ${d}/${t}`,1500));toast('示範資料已載入')}catch(x){fail(x)}};
 
