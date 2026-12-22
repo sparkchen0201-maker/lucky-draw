@@ -864,7 +864,7 @@ function sceneStart(pl,n,grand){
   S2.trayX=trayX;
   function step(t,dt){
     const tt=t/1000;
-    if(S2.ph==='drop'&&t>=DROP)S2.ph='shake',S2.ts=t;
+    if(S2.ph==='drop'&&t>=DROP){S2.ph='shake';S2.ts=t;S2.cap='搖獎中'}
     const target=S2.ph==='shake'?1:S2.ph==='pick'?.22:0;S2.amp+=(target-S2.amp)*Math.min(1,dt*6);
     const A=S2.amp,w1=2*Math.PI*1.4,w2=2*Math.PI*5,ax0=W*.004*A,ay0=H*.007*A;
     S2.th=A*.2*Math.sin(w1*tt);S2.ox=ax0*Math.sin(w2*tt);S2.oy=-ay0*(1-Math.cos(w2*tt))/2;
@@ -889,7 +889,7 @@ function sceneStart(pl,n,grand){
     }
   }
   function ball(x,y,R,col,l,glow){
-    if(glow){ctx.beginPath();ctx.arc(x,y,R*1.45,0,7);ctx.fillStyle='rgba(36,83,255,.18)';ctx.fill();ctx.lineWidth=Math.max(2,R*.12);ctx.strokeStyle='#2453FF';ctx.stroke()}
+    if(glow){const k=1.35+.25*Math.abs(Math.sin(performance.now()/140));ctx.beginPath();ctx.arc(x,y,R*k,0,7);ctx.fillStyle='rgba(36,83,255,.22)';ctx.fill();ctx.lineWidth=Math.max(3,R*.16);ctx.strokeStyle='#2453FF';ctx.stroke();R*=1.18}
     const g=ctx.createRadialGradient(x-R*.35,y-R*.4,R*.1,x,y,R);g.addColorStop(0,'#fff');g.addColorStop(.18,col);g.addColorStop(1,shade(col));
     ctx.beginPath();ctx.arc(x,y,R,0,7);ctx.fillStyle=g;ctx.fill();
     if(R>=9&&l){ctx.beginPath();ctx.arc(x,y,R*.6,0,7);ctx.fillStyle='rgba(255,255,255,.95)';ctx.fill();ctx.fillStyle='#16181D';const L=[...l].length;ctx.font=`800 ${Math.round(R*(L>2?.5:L>1?.62:.72))}px ${FF}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(l,x,y+R*.04)}
@@ -907,7 +907,7 @@ function sceneStart(pl,n,grand){
       ctx.fillStyle='#2F3540';rr2(-hw*.9,hh,hw*1.8,H*.03,4);ctx.fill();
       ctx.fillStyle='rgba(36,83,255,.05)';rr2(-hw,-hh,bw,bh,10);ctx.fill();
       ctx.strokeStyle='rgba(36,83,255,.18)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-hw+bw*.16,-hh+bh*.14);ctx.lineTo(hw-bw*.06,-hh+bh*.14);ctx.lineTo(hw-bw*.06,hh-bh*.04);ctx.stroke();
-      for(const q of balls)if(q.st==='fall'||q.st==='in'||q.st==='hl')ball(q.x,q.y,r,q.c,q.l,q.st==='hl'&&(t/120|0)%2===0);
+      for(const q of balls)if(q.st==='fall'||q.st==='in')ball(q.x,q.y,r,q.c,q.l,false);for(const q of balls)if(q.st==='hl')ball(q.x,q.y,r,q.c,q.l,true);
       ctx.strokeStyle='rgba(22,24,29,.62)';ctx.lineWidth=Math.max(3,bw*.008);
       ctx.beginPath();ctx.moveTo(-ow/2,-hh);ctx.lineTo(-hw+10,-hh);ctx.arcTo(-hw,-hh,-hw,-hh+10,10);ctx.lineTo(-hw,hh-10);ctx.arcTo(-hw,hh,-hw+10,hh,10);ctx.lineTo(hw-10,hh);ctx.arcTo(hw,hh,hw,hh-10,10);ctx.lineTo(hw,-hh+10);ctx.arcTo(hw,-hh,hw-10,-hh,10);ctx.lineTo(ow/2,-hh);ctx.stroke();
       ctx.beginPath();ctx.moveTo(-ow/2,-hh);ctx.lineTo(-ow/2,-hh-chim);ctx.moveTo(ow/2,-hh);ctx.lineTo(ow/2,-hh-chim);ctx.stroke();
