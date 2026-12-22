@@ -971,7 +971,7 @@ function sceneStart(pl,n,grand){
         ghalf(ctx,q.bx,q.by-R*1.3*e,R,true,-.45*e,a);ghalf(ctx,q.bx,q.by+R*.35*e,R,false,.12*e,a)}
     }
   }
-  function frame(now){if(S2.dead)return;const TS=window.LD_SLOW||1,t=(now-S2.t0)/TS,dt=Math.min(.05,Math.max(.001,(now-(S2.last||now))/1000/TS));S2.last=now;step(t,dt);draw(t);S2.raf=requestAnimationFrame(frame)}
+  function frame(now){if(S2.dead)return;const TS=window.LD_SLOW||1,t=(now-S2.t0)/TS,dt=Math.min(.12,Math.max(.001,(now-(S2.last||now))/1000/TS));S2.last=now;step(t,dt);draw(t);S2.raf=requestAnimationFrame(frame)}
   S2.raf=requestAnimationFrame(frame);S2.draw=draw;
   S2.now=()=>(performance.now()-S2.t0)/(window.LD_SLOW||1);
   S2.take=()=>{const c=balls.filter(q=>q.st==='in');const q=c.length?c.reduce((a,b)=>b.y<a.y&&Math.random()<.5?b:a,c[rnd(c.length)]):balls.find(q=>q.st==='fall'||q.st==='wait');if(q){if(q.st==='wait'){q.st='in';q.x=0;q.y=-ihh+r}q.st='hl'}return q};
@@ -991,7 +991,7 @@ async function settleBalls(docs,grand){
   try{
     if(sc&&!skipAnim){
       for(let k=0;k<25&&sc.balls.filter(q=>q.st==='in').length<Math.min(n,sc.balls.length,6)&&!skipAnim;k++)await wsc(60);
-      sc.ph='pick';const{W,H,cx,cy,hh}=sc,bx=cx,by=cy-hh-H*.06;
+      sc.ph='pick';{const ih=sc.hh*.9;for(const q of sc.balls)if(q.st==='wait'||(q.st==='fall'&&q.y<-ih)){q.st='in';q.x=(Math.random()-.5)*sc.hw;q.y=-ih+sc.r*1.2;q.vx=0;q.vy=0}}const{W,H,cx,cy,hh}=sc,bx=cx,by=cy-hh-H*.06;
       if(n<=12){
         const T=grand?{hl:950,lift:1150,open:700,hold:2600,fly:560}:n<=3?{hl:550,lift:800,open:480,hold:1500,fly:460}:n<=6?{hl:340,lift:620,open:400,hold:950,fly:400}:{hl:170,lift:440,open:300,hold:430,fly:320};
         for(let i=0;i<n&&!skipAnim&&!sc.dead;i++){thPhase('pick',i+1,n);const q=sc.take();await wsc(T.hl);if(skipAnim||sc.dead)break;
