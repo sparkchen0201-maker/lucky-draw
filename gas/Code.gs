@@ -234,7 +234,7 @@ function voidSome_(d, pick, all) {
 // how long the big screen takes to show a draw, with room to spare; after this the result counts as shown even if the screen dropped out
 function showMs_(n, grand) {
   var base = 9000, per;
-  if (n <= 12) per = grand ? 9000 : n <= 3 ? 4500 : n <= 6 ? 3000 : 1800;
+  if (n <= 12) per = grand ? 9000 : n <= 3 ? 5200 : n <= 6 ? 4300 : n <= 10 ? 3700 : 2300;
   else { var w = Math.ceil(n / Math.min(6, Math.ceil(n / 5))); return Math.min(120000, base + w * 1600 + 6000); }
   return Math.min(120000, base + per * n + 6000);
 }
