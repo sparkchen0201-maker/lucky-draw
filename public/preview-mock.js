@@ -18,3 +18,5 @@ try{localStorage.setItem('lottery.adm','preview')}catch(_){}
 window.supabase={createClient:()=>({rpc:async(fn,a)=>{try{return{data:F[fn]?F[fn](a||{}):null,error:null}}catch(e){return{data:null,error:{message:e.message}}}},channel:()=>{const c={on:()=>c,subscribe:()=>c,send:()=>Promise.resolve('ok')};return c}})};
 window.LD_CFG={url:'https://preview.invalid',key:'preview'};window.LD_PREVIEW=true;
 })();
+/* 預覽專用：網址加 ?slow=4 讓大螢幕動畫放慢 4 倍，方便逐段檢查 */
+(function(){const m=/[?&]slow=(\d+(?:\.\d+)?)/.exec(location.search);if(m)window.LD_SLOW=Math.min(10,Math.max(1,+m[1]))})();
