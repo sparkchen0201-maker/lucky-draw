@@ -150,5 +150,77 @@ ok('secure random spreads evenly (800 draws over 8 people, each 70-130)', vals.l
   ok('updates for missing people or prizes add nothing either', X('adm_list', {}).docs.filter(d => d.col === 'people').length === 40 && X('adm_list', {}).docs.filter(d => d.col === 'prizes').length === 2);
 }
 
+// prize desk, host and staff lookup
+{
+  const g4 = loadGas(); g4.setup('abcdef12'); const T4 = g4.api('adm_login', { p_code: 'abcdef12' }).token; const X = (f, a) => g4.api(f, Object.assign({ p_token: T4 }, a));
+  X('adm_write', { p_ops: [...Array.from({ length: 30 }, (_, i) => ({ op: 'set', path: 'people/v' + i, data: { name: '同仁' + i, empNo: 'E' + (100 + i), dept: '資訊部', table: String(1 + (i % 5)) } })), { op: 'set', path: 'prizes/p1', data: { name: '三獎', qty: 3, order: 1 } }, { op: 'set', path: 'prizes/p2', data: { name: '二獎', qty: 2, order: 2 } }] });
+  const pk = kind => X('adm_pair_new', { p_kind: kind, p_label: kind }).token;
+  const desk = pk('desk'), host = pk('host'), scr = pk('screen'), tab = pk('tablet');
+  const r1 = X('adm_draw', { p_prize: 'p1', p_n: 3, p_req: 'rr-p1-0001' });
+  ok('roles: desk cannot read the admin list, draw, write, undo or 復歸', ['adm_list', 'adm_write', 'adm_draw', 'adm_undo_batch', 'adm_reset_all', 'adm_pair_new'].every(f => g4.api(f, { p_token: desk, p_ops: [], p_prize: 'p1', p_n: 1, p_req: 'x-000000001', p_batch: r1.batch }).err === 'auth') && g4.api('tab_draw', { p_pair: desk, p_prize: 'p1', p_req: 'x-000000002' }).err === 'pair');
+  ok('roles: host is read only and cannot act as desk or tablet', g4.api('desk_claim', { p_pair: host, p_id: r1.docs[0].id }).err === 'pair' && g4.api('desk_list', { p_pair: host }).err === 'pair' && g4.api('tab_draw', { p_pair: host, p_prize: 'p1', p_req: 'x-000000003' }).err === 'pair' && g4.api('adm_list', { p_token: host }).err === 'auth');
+  ok('roles: tablet and big screen links do not open the desk or host', g4.api('desk_list', { p_pair: tab }).err === 'pair' && g4.api('host_status', { p_pair: scr }).err === 'pair' && g4.api('desk_list', { p_pair: T4 }).err === 'pair');
+  const dl = g4.api('desk_list', { p_pair: desk }), hs = g4.api('host_status', { p_pair: host });
+  ok('no spoilers: desk and host see nothing of a round the big screen has not shown', dl.ok && dl.rows.length === 0 && hs.ok && hs.winners.length === 0 && hs.drawing === true && !JSON.stringify([dl, hs]).includes(r1.docs[0].personName));
+  g4.api('stage_shown', { p_token: scr, p_batch: r1.batch });
+  const dl2 = g4.api('desk_list', { p_pair: desk, ver: dl.ver }), hs2 = g4.api('host_status', { p_pair: host });
+  ok('after the big screen shows it, the desk and host get the names', !dl2.same && dl2.rows.length === 3 && dl2.rows[0].table && hs2.winners.length === 3 && hs2.waiting.length === 3 && hs2.next && hs2.next.id === 'p2');
+  ok('an unchanged desk poll answers "same" without sending the list', g4.api('desk_list', { p_pair: desk, ver: dl2.ver }).same === true);
+  const id = dl2.rows[0].id;
+  const c1 = g4.api('desk_claim', { p_pair: desk, p_id: id, p_on: true }), desk2 = pk('desk'), c2 = g4.api('desk_claim', { p_pair: desk2, p_id: id, p_on: true });
+  const rows = () => X('adm_list', {}).docs.filter(d => d.col === 'draws').map(d => d.data);
+  ok('two desks marking the same winner: one record, first time kept', c1.ok && c2.ok && c2.already && c2.claimedAt === c1.claimedAt && rows().filter(d => d.id === id).length === 1 && rows().length === 3);
+  ok('collected time goes into the 領取時間 column', (() => { const sh = g4.state.sheets['中獎紀錄'].d, i = sh[0].indexOf('領取時間'); return i >= 0 && sh.filter(r => r[i] !== '' && r[i] != null).length === 2; })());
+  ok('desk cannot donate a prize already collected', g4.api('desk_donate', { p_pair: desk, p_id: id }).err === 'claimed');
+  const id2 = dl2.rows[1].id;
+  ok('desk records a donation; the place goes back for a redraw', g4.api('desk_donate', { p_pair: desk, p_id: id2 }).ok && rows().find(d => d.id === id2).status === 'donated' && X('adm_draw', { p_prize: 'p1', p_n: 1, p_req: 'rr-p1-0002' }).n === 1);
+  ok('unmark works and repeats are harmless', g4.api('desk_claim', { p_pair: desk, p_id: id, p_on: false }).ok && !rows().find(d => d.id === id).claimedAt && g4.api('desk_claim', { p_pair: desk, p_id: id, p_on: false }).already);
+  g4.api('desk_claim', { p_pair: desk, p_id: id, p_on: true });
+  X('adm_undo_batch', { p_batch: r1.batch });
+  ok('undo: voided winners leave the desk list; the collected time stays on the void record', g4.api('desk_list', { p_pair: desk }).rows.every(r => r.id !== id) && rows().find(d => d.id === id).status === 'void' && !!rows().find(d => d.id === id).claimedAt);
+  ok('a voided winner cannot be marked collected', g4.api('desk_claim', { p_pair: desk, p_id: id, p_on: true }).err === 'gone');
+  X('adm_pair_revoke', { p_id: X('adm_pair_list', {}).pairs.find(p => p.kind === 'desk').id });
+  ok('a revoked desk stops working, the other desk still works', [desk, desk2].map(t => g4.api('desk_list', { p_pair: t }).ok).filter(Boolean).length === 1);
+  // staff lookup
+  ok('lookup is off by default', g4.api('pub_lookup', { p_name: '同仁1', p_emp: 'E101' }).err === 'off');
+  X('adm_write', { p_ops: [{ op: 'update', path: 'meta/config', data: { lookupOn: true } }] });
+  const r2 = X('adm_draw', { p_prize: 'p2', p_n: 2, p_req: 'rr-p2-0001' }), w = r2.docs[0];
+  const emp = X('adm_list', {}).docs.find(d => d.col === 'people' && d.id === w.personId).data.empNo;
+  ok('lookup shows nothing of a round not yet shown', (() => { const q = g4.api('pub_lookup', { p_name: w.personName, p_emp: emp }); return q.ok && q.wins.length === 0; })());
+  g4.api('stage_shown', { p_token: scr, p_batch: r2.batch });
+  const q = g4.api('pub_lookup', { p_name: ' ' + w.personName + ' ', p_emp: emp.toLowerCase() });
+  ok('lookup with name and staff number shows only that person', q.ok && q.wins.length === 1 && q.wins[0].prize === '二獎' && !JSON.stringify(q).includes(r2.docs[1].personName));
+  ok('lookup without a staff number is refused', g4.api('pub_lookup', { p_name: w.personName, p_emp: '' }).err === 'need_emp');
+  for (let i = 0; i < 5; i++) g4.api('pub_lookup', { p_name: '同仁3', p_emp: 'X' + i });
+  ok('5 wrong staff numbers for one name lock that name for a while', g4.api('pub_lookup', { p_name: '同仁3', p_emp: 'E103' }).err === 'locked' && g4.api('pub_lookup', { p_name: '同仁4', p_emp: 'E104' }).ok);
+  // many lookups at once do not stop a draw; with the cache gone and a draw holding the lock, lookups give way
+  for (let i = 0; i < 200; i++) g4.api('pub_lookup', { p_name: '同仁' + (i % 30), p_emp: 'E' + (100 + (i % 30)) });
+  X('adm_write', { p_ops: [{ op: 'set', path: 'prizes/p3', data: { name: '四獎', qty: 5, order: 3 } }] });
+  ok('after 200 lookups a draw still succeeds', X('adm_draw', { p_prize: 'p3', p_n: 5, p_req: 'rr-p3-0001' }).n === 5);
+  g4.holdLock(true); g4.state.cache = {};
+  const busy = g4.api('pub_lookup', { p_name: '同仁4', p_emp: 'E104' });
+  g4.holdLock(false);
+  ok('while a draw holds the lock and the cache is empty, a lookup says try later instead of waiting', busy.err === 'busy');
+}
+
+// UTF-8: uncommon and supplementary-plane names survive the sheet, the draw, the desk and the lookup
+{
+  const g5 = loadGas(); g5.setup('abcdef12'); const T5 = g5.api('adm_login', { p_code: 'abcdef12' }).token; const X = (f, a) => g5.api(f, Object.assign({ p_token: T5 }, a));
+  const rare = ['陳堃', '王喆', '林峯', '吉𠮷', '張𡘙恩'];
+  X('adm_write', { p_ops: [...rare.map((n, i) => ({ op: 'set', path: 'people/r' + i, data: { name: n, empNo: 'R' + i, dept: '研發部' } })), { op: 'set', path: 'prizes/x', data: { name: '紀念獎', qty: 5, order: 1 } }, { op: 'update', path: 'meta/config', data: { lookupOn: true } }] });
+  ok('utf-8: rare names are stored in the 人員 sheet unchanged', rare.every(n => g5.state.sheets['人員'].d.some(r => r.includes(n))));
+  const r = X('adm_draw', { p_prize: 'x', p_n: 5, p_req: 'utf8-000001' });
+  ok('utf-8: drawn names come back whole', r.n === 5 && r.docs.map(d => d.personName).sort().join() === rare.slice().sort().join() && g5.state.sheets['中獎紀錄'].d.some(x => x.includes('吉𠮷')));
+  const scr = X('adm_pair_new', { p_kind: 'screen' }).token; g5.api('stage_shown', { p_token: scr, p_batch: r.batch });
+  const desk = X('adm_pair_new', { p_kind: 'desk', p_label: '領獎台𠮷' }).token, dl = g5.api('desk_list', { p_pair: desk });
+  ok('utf-8: desk list carries the full names and label', rare.every(n => dl.rows.some(x => x.name === n)) && dl.label === '領獎台𠮷');
+  const q = g5.api('pub_lookup', { p_name: '張𡘙恩', p_emp: 'r4' });
+  ok('utf-8: lookup with a supplementary-plane name works', q.ok && q.name === '張𡘙恩' && q.wins.length === 1);
+  const dec = '林峯'.normalize('NFD');
+  ok('utf-8: lookup matches the same name in another Unicode form', g5.api('pub_lookup', { p_name: dec, p_emp: 'R2' }).ok);
+  const long = Array(45).fill('𠮷').join(''), lab = X('adm_pair_new', { p_kind: 'host', p_label: long });
+  ok('utf-8: long labels are cut between characters, never inside one', (() => { const p = X('adm_pair_list', {}).pairs.find(x => x.kind === 'host'); return lab.ok && Array.from(p.label).length === 40 && !/[\ud800-\udbff]$/.test(p.label); })());
+}
+
 res.forEach(r => console.log(r[0] + '  ' + r[1] + (r[0] === 'FAIL' ? '  ' + r[2] : '')));
 console.log(res.filter(r => r[0] === 'PASS').length + '/' + res.length + ' passed');

@@ -29,6 +29,8 @@ function open(params, role, hash, store) {
       w.__opened = []; w.open = () => ({ document: { open() { }, write(h) { w.__opened.push(h); }, close() { } } });
       w.QRCode = function (el, o) { el.dataset.qr = o.text; }; w.QRCode.CorrectLevel = { M: 0 };
       w.navigator.vibrate = () => true;
+      if (!w.TextDecoder) { w.TextDecoder = TextDecoder; w.TextEncoder = TextEncoder; }
+      if (!w.Blob.prototype.arrayBuffer) w.Blob.prototype.arrayBuffer = function () { return new Promise(r => { const fr = new w.FileReader(); fr.onload = () => r(fr.result); fr.readAsArrayBuffer(this); }); };
       Object.entries(store || {}).forEach(([k, v]) => w.localStorage.setItem(k, v));
     }
   });
@@ -210,6 +212,96 @@ let ADM;
     ok('name card and closing card sit above the moving box and confetti', z('.th-card') >= 5 && z('.th-done') >= 5 && z('#scene') === 0 && z('.th-burst') < z('.th-card') && z('.th-panel') > z('#scene'), ['.th-card', '.th-done', '#scene', '.th-burst', '.th-panel'].map(z).join(','));
     S.document.body.removeChild(th);
   }
+  // ---- prize desk, host and staff lookup pages
+  {
+    $$(A, '.tabs button').find(b => b.dataset.t === 'settings').click(); await sleep(200);
+    $(A, '#rp-desk').click(); await waitFor(() => /v=d&k=[0-9a-f]{48}/.test($(A, '#rp-link').textContent));
+    const dkey = /k=([0-9a-f]+)/.exec($(A, '#rp-link').textContent)[1];
+    $(A, '#rp-host').click(); await waitFor(() => /v=h&k=[0-9a-f]{48}/.test($(A, '#rp-link').textContent));
+    const hkey = /k=([0-9a-f]+)/.exec($(A, '#rp-link').textContent)[1];
+    ok('現場控制 makes separate desk and host links', dkey !== hkey && dkey.length === 48);
+    const D = open({ v: 'd', k: dkey }, 'desk'), H = open({ v: 'h', k: hkey }, 'host');
+    await waitFor(() => !$(D, '#d').hidden && !$(H, '#h').hidden);
+    ok('desk and host links open their own pages with no passcode', !$(D, '#d').hidden && $(D, '#login').hidden && !$(H, '#h').hidden && $(D, '#top').hidden);
+    // draw 3 from the staff big screen; while it plays, desk and host stay empty
+    const pid = pz('三獎').id;
+    $(S, '#s-prize').value = pid; $(S, '#s-prize').dispatchEvent(new S.Event('change')); await sleep(300);
+    $(S, '#go').click(); await sleep(150); if (/揭曉/.test($(S, '#go').textContent)) $(S, '#go').click();
+    await waitFor(() => drawsOf(pid).filter(d => d.data.status === 'won').length === 3, 8000);
+    const names = drawsOf(pid).filter(d => d.data.status === 'won').map(d => d.data.personName);
+    const stg = JSON.parse(g.state.props.stage);
+    if (stg.shown !== stg.batch) { await sleep(1800); ok('desk shows no names before the big screen has shown them', !names.some(n => $(D, '#dk-list').textContent.includes(n) || $(H, '#hs-list').textContent.includes(n))); }
+    else ok('desk shows no names before the big screen has shown them', true, 'shown too fast to check here; covered by the server test');
+    await waitFor(() => JSON.parse(g.state.props.stage).shown === stg.batch, 60000);
+    await waitFor(() => names.every(n => $(D, '#dk-list').textContent.includes(n)), 8000);
+    ok('after the show the desk lists the 3 winners, not yet collected first', names.every(n => $(D, '#dk-list').textContent.includes(n)) && /還剩 <b>\d+<\/b>/.test($(D, '#dk-sum').innerHTML));
+    await waitFor(() => names.every(n => $(H, '#hs-list').textContent.includes(n)), 8000);
+    ok('host page shows the prize on stage, its winners and who is next', names.every(n => $(H, '#hs-list').textContent.includes(n)) && /三獎/.test($(H, '#hs-pz').textContent) && /下一個/.test($(H, '#hs-next').textContent));
+    $(D, '#dk-q').value = names[0]; $(D, '#dk-q').dispatchEvent(new D.Event('input'));
+    ok('desk search by name narrows the list', $$(D, '#dk-list li').length === 1);
+    $(D, '#dk-list [data-claim]').click();
+    await waitFor(() => drawsOf(pid).some(d => d.data.claimedAt), 4000);
+    ok('desk marks collected and it is saved', drawsOf(pid).filter(d => d.data.claimedAt).length === 1);
+    $(D, '#dk-st').value = 'done'; $(D, '#dk-st').dispatchEvent(new D.Event('change')); await waitFor(() => /已領取/.test($(D, '#dk-list').textContent), 4000);
+    ok('collected winners move to the 已領 filter', /已領取/.test($(D, '#dk-list').textContent));
+    $(D, '#dk-q').value = names[1]; $(D, '#dk-q').dispatchEvent(new D.Event('input')); $(D, '#dk-st').value = 'todo'; $(D, '#dk-st').dispatchEvent(new D.Event('change'));
+    $(D, '#dk-list [data-slip]').click(); await sleep(50);
+    ok('desk prints a slip for one winner', D.__opened.length === 1 && D.__opened[0].includes(names[1]) && D.__opened[0].includes('領獎回條'));
+    $(D, '#dk-list [data-give]').click(); await waitFor(() => !!$(D, '#a-ok')); $(D, '#a-ok').click();
+    await waitFor(() => drawsOf(pid).some(d => d.data.status === 'donated'), 4000);
+    ok('desk records a donation after asking once', drawsOf(pid).filter(d => d.data.status === 'donated').length === 1);
+    const deskCalls = calls.filter(c => c[0] === 'desk').map(c => c[1]), hostCalls = calls.filter(c => c[0] === 'host').map(c => c[1]);
+    ok('desk only ever called desk functions, host only host_status', deskCalls.every(f => /^desk_/.test(f)) && hostCalls.every(f => f === 'host_status'), [...new Set(deskCalls.concat(hostCalls))].join(','));
+    // staff lookup
+    const Q = open({ v: 'q' }, 'staff'); await waitFor(() => !$(Q, '#q').hidden);
+    const who = g.api('adm_list', { p_token: ADM }).docs.find(d => d.col === 'people' && d.data.name === names[2]).data;
+    const look = async (n, e) => { const f = $(Q, '#lq-f'); f.elements.nm.value = n; f.elements.emp.value = e; f.dispatchEvent(new Q.Event('submit', { cancelable: true })); await waitFor(() => !/查詢中/.test($(Q, '#lq-out').textContent), 3000); return $(Q, '#lq-out').textContent; };
+    ok('staff lookup is off until switched on', /還沒開放/.test(await look(who.name, who.empNo || 'X')));
+    $(A, '#lv-look').checked = true; $(A, '#lv-look').dispatchEvent(new A.Event('change')); await waitFor(() => !!$(A, '#a-ok')); $(A, '#a-ok').click();
+    await waitFor(() => g.api('adm_list', { p_token: ADM }).docs.find(d => d.id === 'config').data.lookupOn === true, 4000);
+    const out = who.empNo ? await look(who.name, who.empNo) : '';
+    ok('switched on, a person finds their own prize with name and staff number', !who.empNo || (out.includes('三獎') && !names.filter(n => n !== who.name).some(n => out.includes(n))), out);
+    ok('a wrong staff number is refused', /對不起來/.test(await look(who.name, 'ZZZ999')));
+    ok('the settings form keeps the lookup switch when saved', (() => { $(A, '#cf').dispatchEvent(new A.Event('submit', { cancelable: true })); return true; })());
+    await sleep(400);
+    ok('lookup still on after saving settings', g.api('adm_list', { p_token: ADM }).docs.find(d => d.id === 'config').data.lookupOn === true);
+
+    // ---- UTF-8 everywhere
+    const html = g.ctx.doGet({ parameter: { v: 'q' } }).getContent();
+    ok('utf-8: every page declares UTF-8 before anything else', /^<!DOCTYPE html>\s*<html[^>]*>\s*<head>\s*<meta charset="utf-8">/i.test(html));
+    ok('utf-8: print windows declare UTF-8', D.__opened.every(h => /<meta charset="utf-8">/.test(h)));
+    let blob = null; A.URL.createObjectURL = b => { blob = b; return 'blob:x'; };
+    $$(A, '.tabs button').find(b => b.dataset.t === 'people').click(); await sleep(200);
+    $(A, '[data-csv="people"]').click(); await waitFor(() => !!blob, 3000);
+    const bytes = blob ? new Uint8Array(await blob.arrayBuffer()) : new Uint8Array();
+    ok('utf-8: CSV export starts with the UTF-8 BOM so Excel opens Chinese correctly', bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF && /charset=utf-8/i.test(blob.type) && new TextDecoder().decode(bytes).includes('姓名'));
+    const dl = A.document.createElement('a'); let fname = ''; const origClick = A.HTMLAnchorElement.prototype.click; A.HTMLAnchorElement.prototype.click = function () { fname = this.download; };
+    blob = null; $(A, '[data-csv="people"]').click(); await waitFor(() => !!blob, 3000); A.HTMLAnchorElement.prototype.click = origClick;
+    ok('utf-8: download file name keeps its Chinese', /人員|名單/.test(fname), fname);
+    const pick = async bytesIn => { const f = new A.File([new Uint8Array(bytesIn)], 'list.csv'); const inp = $(A, '#csv'); Object.defineProperty(inp, 'files', { value: [f], configurable: true }); $(A, '#bulk-people').value = ''; inp.dispatchEvent(new A.Event('change')); await sleep(300); return $(A, '#bulk-people').value; };
+    const u8 = [...new TextEncoder().encode('員編,姓名,部門\nR1,吉𠮷,研發部\nR2,張𡘙恩,研發部\nR3,林峯,研發部\n')];
+    const t1 = await pick([0xEF, 0xBB, 0xBF, ...u8]), t2 = await pick(u8);
+    ok('utf-8: a UTF-8 file is read the same with or without BOM, rare names intact', t1 === t2 && t1.startsWith('員編') && t1.includes('吉𠮷') && t1.includes('張𡘙恩') && t1.includes('林峯'));
+    const b5 = require('fs').readFileSync('/tmp/b5.txt', 'utf8').trim().split(',').map(Number);
+    const t3 = await pick(b5);
+    ok('utf-8: an old Big5 file is converted', t3.includes('王大明') && t3.includes('林小玲') && /Big5/.test($(A, '#toast').textContent));
+    const t4 = await pick([0xFF, 0xFE, 0x80, 0x81, 0xC0, 0xC1, 0xF5, 0xFF, 0x00, 0x9F]);
+    ok('utf-8: an unreadable file is refused, nothing garbled is put in', t4 === '' && /讀不出來/.test($(A, '#toast').textContent));
+    // rare names through the desk and its slip
+    g.api('adm_write', { p_token: ADM, p_ops: [{ op: 'set', path: 'people/rare1', data: { name: '吉𠮷', empNo: 'R1', dept: '研發部' } }, { op: 'set', path: 'prizes/rare', data: { name: '紀念獎', qty: 1, order: 90, depts: ['研發部'] } }] });
+    await waitFor(() => [...$(S, '#s-prize').options].some(o => o.value === 'rare'), 8000);
+    $(S, '#s-prize').value = 'rare'; $(S, '#s-prize').dispatchEvent(new S.Event('change')); await sleep(300);
+    $(S, '#go').click(); await sleep(150); if (/揭曉/.test($(S, '#go').textContent)) $(S, '#go').click();
+    await waitFor(() => drawsOf('rare').length === 1, 8000);
+    const rn = (drawsOf('rare')[0] || { data: {} }).data.personName;
+    await waitFor(() => JSON.parse(g.state.props.stage).shown === JSON.parse(g.state.props.stage).batch, 60000);
+    $(D, '#dk-q').value = 'R1'; $(D, '#dk-q').dispatchEvent(new D.Event('input')); $(D, '#dk-st').value = 'all'; $(D, '#dk-st').dispatchEvent(new D.Event('change'));
+    await waitFor(() => $(D, '#dk-list').textContent.includes('吉𠮷'), 8000);
+    ok('utf-8: desk shows the rare name whole and finds it by staff number', rn === '吉𠮷' && $(D, '#dk-list').textContent.includes('吉𠮷'), rn);
+    const before2 = D.__opened.length; const sb = $(D, '#dk-list [data-slip]'); if (sb) sb.click(); await sleep(50);
+    ok('utf-8: the slip prints the rare name whole', D.__opened.length === before2 + 1 && D.__opened[before2].includes('吉𠮷'));
+  }
+
   ok('no call was ever turned away for lack of rights by mistake', !calls.some(c => c[0] === 'stage' && c[1] === 'adm_write' && false));
   const tabCalls = calls.filter(c => c[0] === 'tablet').map(c => c[1]);
   ok('the tablet only ever called its two functions', tabCalls.every(f => f === 'tab_status' || f === 'tab_draw'), [...new Set(tabCalls)].join(','));

@@ -11,11 +11,11 @@ var COLS_ = {
     ['可抽', 'eligible', 'join'], ['已報到', 'checkedIn', 'bool'], ['報到時間', 'checkedAt', 'time']],
   draws: [['ID', 'id'], ['批次', 'batch'], ['抽出時間', 'at', 'time'], ['獎項ID', 'prizeId'], ['獎項', 'prizeName'], ['金額', 'amount', 'num'],
     ['人員ID', 'personId'], ['得主', 'personName'], ['部門', 'dept'], ['員工編號', 'empNo'], ['號碼', 'num', 'num'], ['狀態', 'status', 'status'],
-    ['捐出時間', 'donatedAt', 'time'], ['補抽給ID', 'refilledBy'], ['補抽得主', 'refilledName'], ['作廢時間', 'voidAt', 'time'], ['抽獎來源', 'by', 'by'], ['請求編號', 'req']]
+    ['捐出時間', 'donatedAt', 'time'], ['補抽給ID', 'refilledBy'], ['補抽得主', 'refilledName'], ['作廢時間', 'voidAt', 'time'], ['抽獎來源', 'by', 'by'], ['請求編號', 'req'], ['領取時間', 'claimedAt', 'time'], ['領取登記處', 'claimedBy']]
 };
 var EXTRA_ = '其他（系統用，請勿修改）';
 var CFG_ = [['title', '活動名稱'], ['sub', '副標'], ['mode', '抽獎方式'], ['numMax', '號碼範圍（1 到）'], ['motion', '大螢幕動態'],
-  ['checkedInOnly', '只抽已報到的人'], ['donorRedraw', '捐出者可再抽'], ['appUrl', '系統網址']];
+  ['checkedInOnly', '只抽已報到的人'], ['donorRedraw', '捐出者可再抽'], ['appUrl', '系統網址'], ['lookupOn', '同仁查詢中獎（開／關）']];
 var SESSION_MS_ = 2 * 24 * 3600 * 1000;
 
 /* ---------------- web entry points ---------------- */
@@ -24,7 +24,7 @@ function doGet(e) {
   var t = HtmlService.createTemplateFromFile('Index');
   var base = '';
   try { base = ScriptApp.getService().getUrl() || ''; } catch (x) { base = ''; }
-  t.boot = JSON.stringify({ v: /^(admin|stage|t|s|m)$/.test(p.v || '') ? p.v : '', k: /^[0-9a-f]{16,64}$/.test(p.k || '') ? p.k : '', base: base, gas: true });
+  t.boot = JSON.stringify({ v: /^(admin|stage|t|s|m|d|h|q)$/.test(p.v || '') ? p.v : '', k: /^[0-9a-f]{16,64}$/.test(p.k || '') ? p.k : '', base: base, gas: true });
   var cfg = {};
   try { cfg = db_().cfg; } catch (x) { }
   return t.evaluate().setTitle(cfg.title || '尾牙春酒抽獎').addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
@@ -128,8 +128,8 @@ var API_ = {
   },
   adm_pair_new: function (a) {
     if (role_(a.p_token) !== 'admin') return { ok: false, err: 'auth' };
-    var h = Math.max(1, Math.min(48, Math.floor(+a.p_hours || 12))), t = token_(24), kind = a.p_kind === 'screen' ? 'screen' : 'tablet';
-    var rec = { id: token_(6), kind: kind, label: String(a.p_label || '').slice(0, 40), created: Date.now(), exp: Date.now() + h * 3600000, revoked: false, seen: 0, draws: 0 };
+    var h = Math.max(1, Math.min(48, Math.floor(+a.p_hours || 12))), t = token_(24), kind = ['screen', 'desk', 'host'].indexOf(a.p_kind) >= 0 ? a.p_kind : 'tablet';
+    var rec = { id: token_(6), kind: kind, label: cut_(a.p_label || '', 40), created: Date.now(), exp: Date.now() + h * 3600000, revoked: false, seen: 0, draws: 0 };
     setProp_('P_' + sha_(t), JSON.stringify(rec));
     return { ok: true, id: rec.id, token: t, exp: rec.exp };
   },
@@ -172,6 +172,73 @@ var API_ = {
     var r = draw_(a.p_prize, null, a.p_req, 'tablet');
     if (r.ok && !r.repeat) { try { pr.draws = (pr.draws || 0) + 1; setProp_(pr._k, JSON.stringify(strip_(pr))); } catch (x) { } }
     return { ok: !!r.ok, err: r.err || null, n: r.n || 0, left: r.left, batch: r.batch || null };
+  },
+  // ---- prize desk: sees winners once the big screen has shown them; can mark collected, print a slip, record a donation
+  desk_list: function (a) {
+    var pr = pairOk_(a.p_pair, 'desk'); if (!pr) return { ok: false, err: 'pair' };
+    seen_(pr);
+    var key = viewKey_(); if (a.ver && a.ver === key) return { ok: true, same: true, ver: key, now: Date.now() };
+    var d = db_(), ppl = byId_(d.people), pz = byId_(d.prizes);
+    var rows = shownDraws_(d).map(function (x) { var pe = ppl[x.personId] || {}, z = pz[x.prizeId] || {};
+      return { id: x.id, prizeId: x.prizeId, prize: x.prizeName || z.name || '', theme: z.theme || '', amount: x.amount == null ? null : x.amount, bonus: z.type === 'bonus',
+        name: x.personName || '', num: x.num == null ? null : x.num, dept: x.dept || pe.dept || '', empNo: x.empNo || pe.empNo || '', table: pe.table || '', status: x.status, at: x.at || 0, claimedAt: x.claimedAt || null, refilledName: x.refilledName || '' }; });
+    return { ok: true, ver: key, now: Date.now(), title: d.cfg.title || '', label: pr.label || '', prizes: d.prizes.map(function (z) { return { id: z.id, name: z.name || '', theme: z.theme || '' }; }), rows: rows };
+  },
+  desk_claim: function (a) {
+    var pr = pairOk_(a.p_pair, 'desk'); if (!pr) return { ok: false, err: 'pair' };
+    return locked_(function () {
+      var d = dbFresh_(), x = find_(d.draws, a.p_id);
+      if (!x || x.status !== 'won' || x.batch === hiddenBatch_()) return { ok: false, err: 'gone' };
+      var on = a.p_on !== false;
+      if (on && x.claimedAt) return { ok: true, already: true, claimedAt: x.claimedAt };
+      if (!on && !x.claimedAt) return { ok: true, already: true, claimedAt: null };
+      x.claimedAt = on ? Date.now() : null; x.claimedBy = on ? (pr.label || '領獎台') : null;
+      save_(d, { draws: 1 });
+      return { ok: true, claimedAt: x.claimedAt };
+    });
+  },
+  desk_donate: function (a) {
+    var pr = pairOk_(a.p_pair, 'desk'); if (!pr) return { ok: false, err: 'pair' };
+    return locked_(function () {
+      var d = dbFresh_(), x = find_(d.draws, a.p_id);
+      if (!x || x.batch === hiddenBatch_()) return { ok: false, err: 'gone' };
+      if (x.status === 'donated') return { ok: true, already: true };
+      if (x.status !== 'won') return { ok: false, err: 'gone' };
+      if (x.claimedAt) return { ok: false, err: 'claimed' };
+      x.status = 'donated'; x.donatedAt = Date.now();
+      save_(d, { draws: 1 });
+      return { ok: true };
+    });
+  },
+  // ---- host and staff: read only; current prize, what is next, who has been shown, who has not collected
+  host_status: function (a) {
+    var pr = pairOk_(a.p_pair, 'host'); if (!pr) return { ok: false, err: 'pair' };
+    seen_(pr);
+    var key = viewKey_(); if (a.ver && a.ver === key) return { ok: true, same: true, ver: key, now: Date.now() };
+    var d = db_(), st = stage_(), hb = hiddenBatch_(), ppl = byId_(d.people), cur = find_(d.prizes, st.prizeId), shown = shownDraws_(d);
+    var line = function (x) { var pe = ppl[x.personId] || {}; return { id: x.id, name: x.personName || '', num: x.num == null ? null : x.num, dept: x.dept || pe.dept || '', table: pe.table || '', prize: x.prizeName || '', status: x.status, claimed: !!x.claimedAt, at: x.at || 0 }; };
+    var info = function (z) { return z ? { id: z.id, name: z.name || '', theme: z.theme || '', qty: +z.qty || 0, left: left_(d, z), amount: z.amount == null ? null : z.amount, bonus: z.type === 'bonus' } : null; };
+    var i = cur ? indexOf_(d.prizes, cur.id) : -1, next = null;
+    for (var k = 1; k <= d.prizes.length && !next; k++) { var z = d.prizes[(i + k + d.prizes.length) % d.prizes.length]; if (z && (!cur || z.id !== cur.id) && left_(d, z) > 0) next = z; }
+    return { ok: true, ver: key, now: Date.now(), title: d.cfg.title || '', drawing: !!hb, prize: info(cur), next: info(next),
+      winners: cur ? shown.filter(function (x) { return x.prizeId === cur.id; }).map(line) : [],
+      waiting: shown.filter(function (x) { return x.status === 'won' && !x.claimedAt; }).map(line),
+      totals: { won: shown.filter(function (x) { return x.status === 'won'; }).length, claimed: shown.filter(function (x) { return x.status === 'won' && x.claimedAt; }).length } };
+  },
+  // ---- everyone in the company: look up your own result with name and staff number; off unless switched on
+  pub_lookup: function (a) {
+    var d = dbQuick_(); if (d === 'busy') return { ok: false, err: 'busy' };
+    if (!d.cfg.lookupOn) return { ok: false, err: 'off', title: d.cfg.title || '' };
+    var name = cut_(nfc_(a.p_name).replace(/\s+/g, ''), 40), emp = cut_(nfc_(a.p_emp).replace(/\s+/g, '').toUpperCase(), 40);
+    if (!name) return { ok: false, err: 'bad' };
+    if (!emp) return { ok: false, err: 'need_emp' };
+    var nk = 'L_' + sha_(name).slice(0, 24);
+    if (+(cache_().get(nk) || 0) >= 5 || failed_('lookup') >= 300) return { ok: false, err: 'locked' };
+    var who = d.people.filter(function (x) { return nfc_(x.name).replace(/\s+/g, '') === name && nfc_(x.empNo).replace(/\s+/g, '').toUpperCase() === emp; })[0];
+    if (!who) { cache_().put(nk, String(+(cache_().get(nk) || 0) + 1), 600); fail_('lookup'); return { ok: false, err: 'nomatch' }; }
+    var hb = hiddenBatch_(), wins = d.draws.filter(function (x) { return x.personId === who.id && (x.status === 'won' || x.status === 'donated') && x.batch !== hb; })
+      .map(function (x) { return { prize: x.prizeName || '', status: x.status, claimed: !!x.claimedAt, at: x.at || 0 }; });
+    return { ok: true, title: d.cfg.title || '', name: who.name, wins: wins };
   },
   // phones are switched off in this version
   phone_checkin: function () { return { ok: false, err: 'off' }; },
@@ -218,6 +285,20 @@ function draw_(prizeId, n, req, by) {
     reqPut_(req, r);
     return r;
   });
+}
+// the batch the big screen is still showing; its names stay hidden from every other screen until then
+function hiddenBatch_() { var st = stage_(); return st.batch && st.phase === 'revealed' && st.shown !== st.batch && Date.now() < (+st.revealAt || 0) ? st.batch : null; }
+function shownDraws_(d) { var hb = hiddenBatch_(); return d.draws.filter(function (x) { return (x.status === 'won' || x.status === 'donated') && (!hb || x.batch !== hb); }); }
+function viewKey_() { return ver_() + '|' + (hiddenBatch_() || ''); }
+// text is UTF-8 end to end; compare in one Unicode form, and never cut a character in half (names can use characters outside the basic plane, like 𠮷)
+function nfc_(v) { var t = String(v == null ? '' : v); try { return t.normalize('NFC'); } catch (e) { return t; } }
+function cut_(t, n) { return Array.from(String(t)).slice(0, n).join(''); }
+function byId_(arr) { var m = {}; arr.forEach(function (x) { m[x.id] = x; }); return m; }
+// a lookup only uses the cached copy; when that is gone and a draw holds the lock, it gives way instead of waiting
+function dbQuick_() {
+  var v = ver_(), c = cache_(), key = 'db_' + v, meta = c.get(key);
+  if (!meta) { var l = LockService.getScriptLock(); if (!l.tryLock(0)) return 'busy'; l.releaseLock(); }
+  return db_();
 }
 function voidSome_(d, pick, all) {
   var t = Date.now(), ids = {}, n = 0, pz = null;
@@ -352,7 +433,7 @@ function cfgTo_(k, v) {
 function cfgFrom_(k, v) {
   if (k === 'mode') return /號碼|number/.test(String(v)) ? 'number' : 'name';
   if (k === 'motion') { var s = String(v); for (var m in MOTION_) if (MOTION_[m] === s || m === s) return m; return 'showy'; }
-  if (k === 'checkedInOnly' || k === 'donorRedraw' || k === 'phoneOn') return v === true || /^(是|true|y|yes|1)$/i.test(String(v));
+  if (k === 'checkedInOnly' || k === 'donorRedraw' || k === 'phoneOn' || k === 'lookupOn') return v === true || /^(是|true|y|yes|1)$/i.test(String(v));
   if (k === 'numMax') return v === '' ? null : Math.floor(+v) || null;
   if (v === '') return '';
   return String(v);
