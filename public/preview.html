@@ -408,7 +408,7 @@ const rosterText=p=>(p.keepWinners?'保留已中獎者':'移除已中獎者')+((
 
 /* ---------- render ---------- */
 let rq=0;function render(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;const t=S.cfg.title||'尾牙春酒抽獎';$('#t-title').textContent=t;$('#s-title').textContent=t;$('#m-title').textContent=t;$('#m-sub').textContent=S.cfg.sub||'';if(view==='admin')rAdmin();if(view==='stage')rStage();if(view==='m')rMobile()})}
-let tab='prizes';
+let tab='prizes',cfSig='';
 function rAdmin(){
   const ppl=S.people,act=active();
   const chk=ppl.filter(x=>x.checkedIn).length,slots=S.prizes.reduce((a,p)=>a+(+p.qty||0),0);
@@ -433,14 +433,14 @@ function rAdmin(){
     const ds=S.draws.filter(d=>d.status==='donated').sort((a,b)=>a.donatedAt-b.donatedAt);
     $('#tb-don tbody').innerHTML=ds.length?ds.map(d=>`<tr><td>${tm(d.donatedAt)}</td><td><b>${esc(d.personName)}</b></td><td>${esc(d.dept)}</td><td>${esc(d.prizeName)}</td><td>${money(d.amount)}</td><td>${d.refilledName?esc(d.refilledName):'<span class="muted">待重抽</span>'}</td></tr>`).join(''):'<tr><td colspan="6" class="muted">目前沒有捐獎。</td></tr>';
   }
-  if(tab==='settings'&&!$('#cf').contains(document.activeElement)){const f=$('#cf');f.elements.title.value=S.cfg.title||'';f.elements.sub.value=S.cfg.sub||'';f.elements.shareUrl.value=S.cfg.shareUrl||'';f.elements.checkedInOnly.checked=!!S.cfg.checkedInOnly;f.elements.donorRedraw.checked=!!S.cfg.donorRedraw;f.elements.mode.value=S.cfg.mode==='number'?'number':'name';f.elements.numMax.value=S.cfg.numMax||''}
+  if(tab==='settings'&&JSON.stringify(S.cfg)!==cfSig&&!$('#cf').contains(document.activeElement)){cfSig=JSON.stringify(S.cfg);const f=$('#cf');f.elements.title.value=S.cfg.title||'';f.elements.sub.value=S.cfg.sub||'';f.elements.shareUrl.value=S.cfg.shareUrl||'';f.elements.checkedInOnly.checked=!!S.cfg.checkedInOnly;f.elements.donorRedraw.checked=!!S.cfg.donorRedraw;f.elements.mode.value=S.cfg.mode==='number'?'number':'name';f.elements.numMax.value=S.cfg.numMax||''}
 }
 $('#rc-go').onclick=()=>printReceipts().catch(fail);$('#rc-prize').onchange=$('#rc-kind').onchange=()=>rcFill();
-$$('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));$$('[data-p]').forEach(s=>s.hidden=s.dataset.p!==tab);render()});
+$$('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;cfSig='';$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));$$('[data-p]').forEach(s=>s.hidden=s.dataset.p!==tab);render()});
 $('#q').oninput=render;$('#qf').onchange=render;
 
 /* ---------- admin actions ---------- */
-function pfFill(p){const f=$('#pf');f.elements.id.value=p?.id||'';f.elements.name.value=p?.name||'';f.elements.theme.value=p?.theme||'';f.elements.type.value=p?.type||'normal';f.elements.qty.value=p?.qty||1;f.elements.amount.value=p?.amount??'';f.elements.order.value=p?.order??'';f.elements.sponsor.value=p?.sponsor||'';f.elements.keep.value=p?.keepWinners?'1':'0';const box=$('[data-depts=pf]');$$('input',box).forEach(i=>i.checked=(p?.depts||[]).includes(i.value));$('#pf-h').textContent=p?'編輯獎項':'新增獎項'}
+function pfFill(p){const f=$('#pf');f.elements.id.value=p?.id||'';f.elements.name.value=p?.name||'';f.elements.theme.value=p?.theme||'';f.elements.type.value=p?.type||'normal';f.elements.qty.value=p?.qty||1;f.elements.amount.value=p?.amount??'';f.elements.order.value=p?.order??'';f.elements.sponsor.value=p?.sponsor||'';$$('input[name=keep]',f).forEach(r=>r.checked=r.value===(p?.keepWinners?'1':'0'));const box=$('[data-depts=pf]');$$('input',box).forEach(i=>i.checked=(p?.depts||[]).includes(i.value));$('#pf-h').textContent=p?'編輯獎項':'新增獎項'}
 $('#pf-reset').onclick=()=>pfFill(null);
 $('#pf').onsubmit=async e=>{e.preventDefault();const f=e.target,id=f.elements.id.value||uid(),old=Z(id);
   const d={name:f.elements.name.value.trim(),theme:f.elements.theme.value.trim(),type:f.elements.type.value,qty:Math.max(1,+f.elements.qty.value||1),amount:f.elements.amount.value===''?null:+f.elements.amount.value,order:f.elements.order.value===''?(old?.order??S.prizes.length+1):+f.elements.order.value,sponsor:f.elements.sponsor.value.trim(),keepWinners:f.elements.keep.value==='1',depts:$$('[data-depts=pf] input:checked').map(i=>i.value),createdAt:old?.createdAt||Date.now()};
