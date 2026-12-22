@@ -23,7 +23,7 @@ for (a, b, c, d) in [(164, 289, 181.5, 583), (602, 289, 620.5, 583), (164, 289, 
 f = cv2.GaussianBlur(f, (0, 0), 1.0)
 L = cv2.cvtColor(up.astype(np.uint8), cv2.COLOR_BGR2GRAY).astype(np.float32)
 hl = np.clip((L - cv2.GaussianBlur(L, (0, 0), 10)) * 2.2, 0, 90) / 255.0
-inner = np.zeros((H, W), np.float32); x0, y0 = P(181.5, 308); x1, y1 = P(602, 561); inner[int(y0):int(y1), int(x0):int(x1)] = 1
+inner = np.zeros((H, W), np.float32); x0, y0 = P(181.5, 308); x1, y1 = P(602, 512); inner[int(y0):int(y1), int(x0):int(x1)] = 1
 a = np.clip(np.maximum(f, hl * inner), 0, 1)
 fr = up.copy(); fr[a < 0.02] = 0
 front = np.dstack([fr, a * 255]).astype(np.uint8)
