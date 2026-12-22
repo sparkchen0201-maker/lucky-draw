@@ -85,7 +85,7 @@
   .s-wait .w-pool .num { font-size: 44px; color: var(--white); margin: 0 6px; }
   .s-wait .w-left { display: flex; align-items: baseline; gap: 18px; line-height: .8; }
   .s-wait .w-left .l1, .s-wait .w-left .l2 { font-size: 72px; font-weight: 900; color: var(--lilac); }
-  .s-wait .w-left .big { font-size: 340px; letter-spacing: -0.04em; }
+  .s-wait .w-left .w-n { font-size: 340px; letter-spacing: -0.04em; }
 
   /* ---------- revealed screens (lilac) ---------- */
   .s-rev, .s-top, .s-num { background: var(--lilac); color: var(--ink); }
@@ -292,7 +292,7 @@
       '<h1 class="w-theme">' + esc(np.theme) + '</h1>' +
       '<div class="w-gift"><span class="w-name">' + esc(np.name) + '</span><span class="w-amt num">' + money(np.amount) + '</span></div>' +
       '<div class="w-foot"><div class="w-pool">可抽<span class="num">' + M.checkedIn + '</span>人</div>' +
-        '<div class="w-left"><span class="l1">剩</span><span class="big num">' + np.left + '</span><span class="l2">/ ' + np.qty + ' 名</span></div></div>' +
+        '<div class="w-left"><span class="l1">剩</span><span class="w-n num">' + np.left + '</span><span class="l2">/ ' + np.qty + ' 名</span></div></div>' +
     '</div>' + opbar(np, false, 'on-violet');
 
   // 2. five revealed
