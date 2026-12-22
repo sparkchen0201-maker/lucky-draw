@@ -6,7 +6,17 @@ const A = (fn, a) => g.api(fn, a);
 
 // before setup: no way in, and the page cannot set the passcode
 ok('passcode can only be set from the spreadsheet menu', A('adm_setup', { p_code: 'stranger1' }).err === 'menu' && A('adm_status').configured === false);
-ok('menu functions refuse to run from the web page', (() => { try { g.ctx.menuSetCode(); return false; } catch (e) { return /getUi/.test(e.message); } })());
+{
+  const before = JSON.stringify(g.state.props);
+  const refused = ['menuSetup', 'menuSetCode', 'menuLogoutAll', 'menuRevokeAll', 'menuUnlock'].every(f => { try { g.ctx[f](); return false; } catch (e) { return /只能從試算表/.test(e.message); } });
+  ok('every menu function refuses to run when called from a web page, and changes nothing', refused && JSON.stringify(g.state.props) === before);
+  let threw = false; try { g.ctx.onOpen(); } catch (e) { threw = true; }
+  ok('onOpen called from a web page does nothing and does not fail', !threw && JSON.stringify(g.state.props) === before);
+  const v0 = g.state.props.ver; g.ctx.onEdit(); g.ctx.onEdit({}); g.ctx.onEdit({ range: {} }); g.ctx.onEdit({ range: { getSheet: 'x' } });
+  ok('onEdit called from a web page does not start a new version', g.state.props.ver === v0);
+  g.ctx.onEdit({ range: { getSheet: () => null } });
+  ok('a real edit in the sheet still starts a new version', g.state.props.ver !== v0);
+}
 g.setup('staff-pass-9');
 ok('stored as a salted hash, not the passcode', !JSON.stringify(g.state.props).includes('staff-pass-9') && /^[0-9a-f]+\$[0-9a-f]{64}$/.test(g.state.props.admin_hash));
 ok('wrong passcode refused', A('adm_login', { p_code: 'nope-nope' }).err === 'wrong');
@@ -96,11 +106,11 @@ ok('revoke all also stops the big screen', A('adm_list', { p_token: sp.token }).
 
 // hand edits in the sheet
 const ps = g.state.sheets['人員'].d; const hdr = ps[0]; ps.push(hdr.map(h => h === '姓名' ? '新同事' : h === '部門' ? '資訊部' : ''));
-g.ctx.onEdit();
+g.ctx.onEdit({ range: { getSheet: () => null } });
 const l2 = A('adm_list', { p_token: T });
 const nw = l2.docs.find(d => d.col === 'people' && d.data.name === '新同事');
 ok('a name pasted straight into the sheet gets an ID and joins the draw', !!nw && nw.data.eligible === true && ps[ps.length - 1][0] === nw.id);
-ps[ps.length - 1][hdr.indexOf('可抽')] = '否'; g.ctx.onEdit();
+ps[ps.length - 1][hdr.indexOf('可抽')] = '否'; g.ctx.onEdit({ range: { getSheet: () => null } });
 ok('typing 否 in 可抽 takes them out of the draw', A('adm_list', { p_token: T }).docs.find(d => d.id === nw.id).data.eligible === false);
 const v1 = A('adm_list', { p_token: T }).ver;
 ok('polling with an unchanged version sends nothing new', A('adm_list', { p_token: T, ver: v1 }).same === true);
@@ -108,8 +118,17 @@ ok('polling with an unchanged version sends nothing new', A('adm_list', { p_toke
 // sessions
 g.setUi(g.ui([])); g.ctx.menuLogoutAll(); g.setUi(null);
 ok('logging everyone out from the menu ends sessions at once', A('adm_list', { p_token: T }).err === 'auth');
-for (let i = 0; i < 10; i++) A('adm_login', { p_code: 'wrong-' + i });
-ok('10 wrong passcodes lock login for a while', A('adm_login', { p_code: 'staff-pass-9' }).err === 'locked');
+const DEV_A = 'a'.repeat(32), DEV_B = 'b'.repeat(32), DEV_S = 'c'.repeat(32);
+const TS = A('adm_login', { p_code: 'staff-pass-9', p_dev: DEV_S }).token;
+ok('a staff browser that logs in is remembered', !!TS);
+for (let i = 0; i < 5; i++) A('adm_login', { p_code: 'wrong-' + i, p_dev: DEV_A });
+ok('5 wrong passcodes lock that browser only', A('adm_login', { p_code: 'staff-pass-9', p_dev: DEV_A }).err === 'locked' && !!A('adm_login', { p_code: 'staff-pass-9', p_dev: DEV_B }).token);
+for (let i = 0; i < 210; i++) A('adm_login', { p_code: 'flood-' + i, p_dev: (i.toString(16) + 'f'.repeat(32)).slice(0, 32) });
+ok('a flood of wrong passcodes from outside locks new browsers', A('adm_login', { p_code: 'staff-pass-9', p_dev: 'd'.repeat(32) }).err === 'locked' && A('adm_login', { p_code: 'staff-pass-9' }).err === 'locked');
+ok('during the flood a staff browser that logged in before still gets in', !!A('adm_login', { p_code: 'staff-pass-9', p_dev: DEV_S }).token);
+ok('during the flood sessions already open keep working', A('adm_list', { p_token: TS }).ok);
+g.setUi(g.ui([])); g.ctx.menuUnlock(); g.setUi(null);
+ok('the spreadsheet menu clears the lock', !!A('adm_login', { p_code: 'staff-pass-9', p_dev: 'd'.repeat(32) }).token);
 
 // random quality: 2000 single draws from 48 people spread evenly
 const g2 = loadGas(); g2.setup('abcdef12'); const T2 = g2.api('adm_login', { p_code: 'abcdef12' }).token;
@@ -220,6 +239,51 @@ ok('secure random spreads evenly (800 draws over 8 people, each 70-130)', vals.l
   ok('utf-8: lookup matches the same name in another Unicode form', g5.api('pub_lookup', { p_name: dec, p_emp: 'R2' }).ok);
   const long = Array(45).fill('𠮷').join(''), lab = X('adm_pair_new', { p_kind: 'host', p_label: long });
   ok('utf-8: long labels are cut between characters, never inside one', (() => { const p = X('adm_pair_list', {}).pairs.find(x => x.kind === 'host'); return lab.ok && Array.from(p.label).length === 40 && !/[\ud800-\udbff]$/.test(p.label); })());
+}
+
+// pairing codes for screens that cannot scan
+{
+  const g6 = loadGas(); g6.setup('abcdef12'); const T6 = g6.api('adm_login', { p_code: 'abcdef12' }).token; const X = (f, a) => g6.api(f, Object.assign({ p_token: T6 }, a));
+  X('adm_write', { p_ops: [...Array.from({ length: 10 }, (_, i) => ({ op: 'set', path: 'people/c' + i, data: { name: '配' + i } })), { op: 'set', path: 'prizes/c', data: { name: '測獎', qty: 2, order: 1 } }, { op: 'set', path: 'meta/stage', data: { prizeId: 'c', phase: 'idle' } }] });
+  const d1 = X('adm_pair_new', { p_kind: 'desk', p_label: '領獎台' }), d2 = X('adm_pair_new', { p_kind: 'desk', p_label: '領獎台' });
+  ok('codes: each pairing gets its own 6-digit code that is good for 10 minutes', /^\d{6}$/.test(d1.code) && /^\d{6}$/.test(d2.code) && d1.code !== d2.code && Math.abs(d1.codeExp - Date.now() - 600000) < 5000);
+  ok('codes: a code for a desk does not open a big screen', g6.api('pub_pair', { p_kind: 'screen', p_code: d1.code }).err === 'kind');
+  const u1 = g6.api('pub_pair', { p_kind: 'desk', p_code: d1.code.slice(0, 3) + ' ' + d1.code.slice(3) }), u2 = g6.api('pub_pair', { p_kind: 'desk', p_code: d2.code });
+  ok('codes: two desks each use their own code and get their own working key', u1.ok && u2.ok && u1.token !== u2.token && u1.token !== d1.token && g6.api('desk_list', { p_pair: u1.token }).ok && g6.api('desk_list', { p_pair: u2.token }).ok);
+  ok('codes: a code works only once', g6.api('pub_pair', { p_kind: 'desk', p_code: d1.code }).err === 'bad');
+  const s1 = X('adm_pair_new', { p_kind: 'screen' });
+  const ck = Object.keys(g6.state.props).find(k => k.startsWith('C_') && JSON.parse(g6.state.props[k]).pk === 'P_' + g6.ctx.sha_(s1.token));
+  g6.state.props[ck] = JSON.stringify(Object.assign(JSON.parse(g6.state.props[ck]), { exp: Date.now() - 1 }));
+  ok('codes: an expired code is refused', g6.api('pub_pair', { p_kind: 'screen', p_code: s1.code }).err === 'bad');
+  ok('codes: the code is never written into the sheet or the stored pairing', !JSON.stringify(g6.state.sheets).includes(d1.code) && !Object.values(g6.state.props).some(v => String(v).includes(d2.code)));
+  const list = X('adm_pair_list', {}).pairs.filter(p => p.kind === 'desk');
+  ok('codes: the back end still lists each desk once', list.length === 2);
+  X('adm_pair_revoke', { p_id: d1.id });
+  ok('codes: revoking a desk also stops the key it got from its code', g6.api('desk_list', { p_pair: u1.token }).err === 'pair' && g6.api('desk_list', { p_pair: u2.token }).ok);
+  const tb = X('adm_pair_new', { p_kind: 'tablet' }), tu = g6.api('pub_pair', { p_kind: 'tablet', p_code: tb.code });
+  const fresh = X('adm_pair_new', { p_kind: 'host' });
+  let n = 0; for (let i = 0; i < 40; i++) { const r = g6.api('pub_pair', { p_kind: 'host', p_code: String(100000 + i * 7919).slice(0, 6) }); if (r.err === 'locked') n++; }
+  ok('codes: after 30 wrong codes from anywhere, code entry is locked for a while', n >= 10 && g6.api('pub_pair', { p_kind: 'host', p_code: fresh.code }).err === 'locked');
+  ok('codes: while code entry is locked, paired screens and drawing still work', g6.api('desk_list', { p_pair: u2.token }).ok && g6.api('tab_draw', { p_pair: tu.token, p_prize: 'c', p_req: 'code-lock-0001' }).ok);
+}
+
+// anonymous calls: with no passcode and no pairing, no api gives out names, lists, prizes or sheet content
+{
+  const g7 = loadGas(); g7.setup('abcdef12'); const T7 = g7.api('adm_login', { p_code: 'abcdef12' }).token; const X = (f, a) => g7.api(f, Object.assign({ p_token: T7 }, a));
+  X('adm_write', { p_ops: [{ op: 'set', path: 'people/z1', data: { name: '祕密甲', empNo: 'Z001', dept: '機密部', table: '9' } }, { op: 'set', path: 'people/z2', data: { name: '祕密乙', empNo: 'Z002' } }, { op: 'set', path: 'prizes/z', data: { name: '隱藏大獎', qty: 1, amount: 88888, theme: '神秘主題' } }, { op: 'set', path: 'meta/stage', data: { prizeId: 'z', phase: 'idle' } }, { op: 'update', path: 'meta/config', data: { title: '公開標題', lookupOn: true } }] });
+  const scr = X('adm_pair_new', { p_kind: 'screen' }).token; const dr = X('adm_draw', { p_prize: 'z', p_n: 1, p_req: 'anon-00000001' }); g7.api('stage_shown', { p_token: scr, p_batch: dr.batch });
+  const fns = Object.keys(g7.ctx.API_), secrets = ['祕密甲', '祕密乙', 'Z001', '機密部', '隱藏大獎', '88888', '神秘主題'];
+  const bogus = [{}, { p_token: 'x' }, { p_token: 'f'.repeat(48) }, { p_pair: 'f'.repeat(48) }, { p_token: null, p_pair: null }, { p_kind: 'desk', p_code: '123456' }];
+  const leaks = [];
+  fns.forEach(f => bogus.forEach(a => { let r; try { r = g7.api(f, a); } catch (e) { r = { threw: String(e && e.message || e) }; } const t = JSON.stringify(r); secrets.forEach(x => { if (t.includes(x)) leaks.push(f + ':' + x); }); }));
+  ok('anonymous: no api leaks names, staff numbers, prizes or amounts (' + fns.length + ' functions)', leaks.length === 0, leaks.join(','));
+  ok('anonymous: changing calls are refused', ['adm_write', 'adm_draw', 'adm_undo_batch', 'adm_reset_all', 'adm_pair_new', 'adm_pair_revoke', 'adm_change_code', 'desk_claim', 'desk_donate', 'tab_draw'].every(f => { const r = g7.api(f, { p_ops: [{ op: 'delete', path: 'people/z1' }], p_prize: 'z', p_n: 1, p_req: 'anon-00000002', p_id: dr.docs[0].id }); return r && r.ok === false; }) && X('adm_list', {}).docs.some(d => d.id === 'z1'));
+  ok('anonymous: the setup call cannot set a passcode from the web', g7.api('adm_setup', { p_code: 'hacker123' }).err === 'menu');
+  const look = g7.api('pub_lookup', { p_name: '祕密甲', p_emp: 'Z001' });
+  ok('anonymous: lookup gives only the person who typed their own name and number', look.ok && look.name === '祕密甲' && !JSON.stringify(look).includes('祕密乙'));
+  ok('links are open by default', g7.api('pub_info', {}).open === true);
+  X('adm_write', { p_ops: [{ op: 'update', path: 'meta/config', data: { domainLinks: true } }] });
+  ok('the company-only switch is stored and readable by the entry page', g7.api('pub_info', {}).open === false && X('adm_list', {}).docs.find(d => d.id === 'config').data.domainLinks === true);
 }
 
 res.forEach(r => console.log(r[0] + '  ' + r[1] + (r[0] === 'FAIL' ? '  ' + r[2] : '')));

@@ -356,12 +356,51 @@ let ADM;
     ok('lookup page shows its form when lookup is on', seen(W.look, '#lq-f') && !seen(W.look, '#lq-off'));
     // a bare address in a tab that was a lookup page a while ago must not come back as the lookup page
     const old = { 'lottery.page': JSON.stringify({ v: 'q', at: Date.now() - 6 * 60000 }) }, bare = open({}, 'bare', '', null, {}, old);
-    await waitFor(() => seen(bare, '#q') || (seen(bare, '#m') && /重新掃描/.test($(bare, '#m').textContent)), 6000);
-    ok('after a few minutes a bare address no longer reuses the old page', seen(bare, '#m') && !seen(bare, '#q') && /重新掃描/.test($(bare, '#m').textContent), ['#m', '#q', '#login', '#admin', '#stage'].filter(x => seen(bare, x)).join() + ' ' + $(bare, '#m').textContent.slice(0, 60) + ' ' + bare.location.hash);
+    await waitFor(() => seen(bare, '#q') || seen(bare, '#en-pick'), 6000);
+    ok('after a few minutes a bare address shows the entry page, not the old page', seen(bare, '#en-pick') && !seen(bare, '#q'), ['#e', '#m', '#q', '#login', '#admin'].filter(x => seen(bare, x)).join());
     const fresh = { 'lottery.page': JSON.stringify({ v: 'q', at: Date.now() - 30000 }) }, bare2 = open({}, 'bare', '', null, {}, fresh);
     await waitFor(() => seen(bare2, '#lq-title'), 4000);
     ok('right after a sign-in that lost the address, the tab comes back to its page', seen(bare2, '#lq-title'));
     bare.close(); bare2.close();
+    // ---- links for an "anyone" deployment are the default; staff can switch to company-only
+    $(A, '#rp-host').click(); await waitFor(() => /v=h&k=/.test($(A, '#rp-link').textContent), 4000); await sleep(300);
+    ok('by default the QR note does not ask for a Google sign-in', !/Google 帳號/.test($(A, '#rp-note').textContent) && $(A, '#lv-lhint').hidden === true && $(A, '#rp-public').checked === false, [$(A, '#rp-note').textContent, seen(A, '#lv-lhint'), $(A, '#rp-public').checked, JSON.stringify(g.api('adm_list', { p_token: ADM }).docs.find(d => d.id === 'config').data.domainLinks)].join('|'));
+    $(A, '#rp-public').checked = true; $(A, '#rp-public').dispatchEvent(new A.Event('change'));
+    await waitFor(() => g.api('adm_list', { p_token: ADM }).docs.find(d => d.id === 'config').data.domainLinks === true, 4000);
+    $(A, '#rp-host').click(); await sleep(400);
+    await waitFor(() => /Google 帳號/.test($(A, '#rp-note').textContent) && $(A, '#lv-lhint').hidden === false, 4000);
+    ok('switched to company-only, the sign-in line shows', /Google 帳號/.test($(A, '#rp-note').textContent) && $(A, '#lv-lhint').hidden === false, [$(A, '#rp-note').textContent, seen(A, '#lv-lhint'), $(A, '#lv-lhint').hidden, $(A, '#rp-public').checked].join('|'));
+    $(A, '#rp-public').checked = false; $(A, '#rp-public').dispatchEvent(new A.Event('change')); await waitFor(() => !!$(A, '#a-ok')); $(A, '#a-ok').click();
+    await waitFor(() => g.api('adm_list', { p_token: ADM }).docs.find(d => d.id === 'config').data.domainLinks === false, 4000);
+    ok('switched back to open links after one confirmation', g.api('adm_list', { p_token: ADM }).docs.find(d => d.id === 'config').data.domainLinks === false);
+    // ---- pairing codes: a desk and a projector computer that cannot scan
+    {
+      const code = async btn => { const before = $(A, '#rp-code').textContent; $(A, btn).click(); await waitFor(() => /^\d{3} \d{3}$/.test($(A, '#rp-code').textContent) && $(A, '#rp-code').textContent !== before, 4000); return $(A, '#rp-code').textContent; };
+      ok('back end shows the code in big digits with the link and copy/open buttons', /^\d{3} \d{3}$/.test(await code('#rp-desk')) && seen(A, '#rp-copy') && seen(A, '#rp-open') && /只能用一次/.test($(A, '#rp-cexp').textContent));
+      const c1 = $(A, '#rp-code').textContent, c2 = await code('#rp-desk'), cs = await code('#rp-scr');
+      const LS3 = {}, sA = {}, sB = {}, sC = {};
+      const E1 = open({}, 'desk', '', null, LS3, sA), E2 = open({}, 'desk', '', null, LS3, sB), E3 = open({}, 'projector', '', null, LS3, sC);
+      await waitFor(() => seen(E1, '#en-pick') && seen(E2, '#en-pick') && seen(E3, '#en-pick'), 6000);
+      ok('a bare address opens the entry page with big buttons', seen(E1, '#en-pick') && $$(E1, '#en-pick button').filter(x => seen(E1, x)).length >= 5);
+      const pairAs = async (w, k, c) => { $(w, `#en-pick [data-k="${k}"]`).click(); await waitFor(() => seen(w, '#en-code'), 2000); $(w, '#en-in').value = c; $(w, '#en-in').dispatchEvent(new w.Event('input')); $(w, '#en-code').dispatchEvent(new w.Event('submit', { cancelable: true })); };
+      await pairAs(E3, 'd', cs); await waitFor(() => /不是給/.test($(E3, '#en-msg').textContent), 4000);
+      ok('a big-screen code typed into the desk choice is refused', /不是給/.test($(E3, '#en-msg').textContent) && !seen(E3, '#dk-q'));
+      $(E3, '#en-back').click(); await pairAs(E3, 's', cs);
+      await pairAs(E1, 'd', c1); await pairAs(E2, 'd', c2);
+      await waitFor(() => seen(E1, '#dk-q') && seen(E2, '#dk-q') && seen(E3, '#stage .smain'), 8000);
+      ok('two desks and a projector paired by code in the same browser each open their own page', seen(E1, '#dk-q') && seen(E2, '#dk-q') && seen(E3, '#stage .smain') && !seen(E3, '#ctrl'));
+      ok('each tab keeps its own key', sA['lottery.desk'] && sB['lottery.desk'] && sA['lottery.desk'] !== sB['lottery.desk']);
+      const E4 = open({}, 'desk', '', null, LS3, {}); await waitFor(() => seen(E4, '#en-pick'), 4000); await pairAs(E4, 'd', c1); await waitFor(() => /不對|已用過/.test($(E4, '#en-msg').textContent), 4000);
+      ok('a used code does not work a second time', /已用過/.test($(E4, '#en-msg').textContent) && !seen(E4, '#dk-q'));
+      E1.close(); const E1b = open({}, 'desk', '', null, LS3, sA); await waitFor(() => seen(E1b, '#dk-q'), 6000);
+      ok('a desk paired by code stays a desk after a refresh', seen(E1b, '#dk-q'));
+      const E5 = open({}, 'projector', '', null, LS3, {}); await waitFor(() => seen(E5, '#en-again'), 6000);
+      ok('after the browser restarts the entry page offers to carry on as the same projector and desk', /繼續使用大投影/.test($(E5, '#en-again').textContent) && /繼續使用領獎台/.test($(E5, '#en-again').textContent));
+      $(E5, '#en-again [data-again="s"]').click(); await waitFor(() => seen(E5, '#stage .smain'), 6000);
+      ok('one tap carries on as the projector', seen(E5, '#stage .smain') && !seen(E5, '#ctrl'));
+      ok('code pairing never touched the shared staff login', !('lottery.adm' in LS3));
+      [E1b, E2, E3, E4, E5].forEach(w => w.close());
+    }
     Object.values(W).forEach(w => w.close()); a2.close(); p2.close();
   }
 

@@ -47,9 +47,11 @@ manifest = {
         "https://www.googleapis.com/auth/spreadsheets.currentonly",
         "https://www.googleapis.com/auth/script.container.ui"
     ],
-    "webapp": {"executeAs": "USER_DEPLOYING", "access": "DOMAIN"}
+    "webapp": {"executeAs": "USER_DEPLOYING", "access": "ANYONE_ANONYMOUS"}
 }
 open(os.path.join(out, 'appsscript.json'), 'w', encoding='utf-8').write(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
+manifest['webapp']['access'] = 'DOMAIN'
+open(os.path.join(out, 'appsscript-限網域.json'), 'w', encoding='utf-8').write(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
 
 # ---- browser preview: Code.gs runs in the page on the stand-in services; data is shared between tabs of the same browser ----
 sim = open(os.path.join(ROOT, 'sim.js'), encoding='utf-8').read()

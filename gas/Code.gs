@@ -15,8 +15,8 @@ var COLS_ = {
 };
 var EXTRA_ = '其他（系統用，請勿修改）';
 var CFG_ = [['title', '活動名稱'], ['sub', '副標'], ['mode', '抽獎方式'], ['numMax', '號碼範圍（1 到）'], ['motion', '大螢幕動態'],
-  ['checkedInOnly', '只抽已報到的人'], ['donorRedraw', '捐出者可再抽'], ['appUrl', '系統網址'], ['lookupOn', '同仁查詢中獎（開／關）']];
-var SESSION_MS_ = 2 * 24 * 3600 * 1000;
+  ['checkedInOnly', '只抽已報到的人'], ['donorRedraw', '捐出者可再抽'], ['appUrl', '系統網址'], ['lookupOn', '同仁查詢中獎（開／關）'], ['domainLinks', '連結要登入 Google（部署存取權限定網域時填 是）']];
+var SESSION_MS_ = 2 * 24 * 3600 * 1000, CODE_MS_ = 10 * 60 * 1000, CODE_FAILS_ = 30, LOGIN_FLOOD_ = 200;
 
 /* ---------------- web entry points ---------------- */
 function doGet(e) {
@@ -43,10 +43,15 @@ function clean_(o) { return o === undefined ? null : JSON.parse(JSON.stringify(o
 var API_ = {
   adm_status: function () { return { configured: !!prop_('admin_hash'), menu: true }; },
   adm_setup: function () { return { ok: false, err: 'menu' }; },
+  // wrong passcodes are counted per browser (5 locks that browser for 10 minutes) and in total; a flood of wrong tries from
+  // outside (200 in 10 minutes) locks only browsers that have never logged in here, so it cannot shut staff out
   adm_login: function (a) {
-    if (failed_('login') >= 10) return { ok: false, err: 'locked' };
+    var dev = /^[0-9a-f]{16,64}$/.test(String(a.p_dev || '')) ? String(a.p_dev) : '', dk = dev ? 'dev_' + sha_(dev).slice(0, 24) : '', known = dev && prop_('D_' + sha_(dev));
+    if (dk && failed_(dk) >= 5) return { ok: false, err: 'locked' };
+    if (!known && failed_('login') >= LOGIN_FLOOD_) return { ok: false, err: 'locked' };
     if (!prop_('admin_hash')) return { ok: false, err: 'unset' };
-    if (!checkCode_(a.p_code)) { fail_('login'); return { ok: false, err: 'wrong' }; }
+    if (!checkCode_(a.p_code)) { fail_('login'); if (dk) fail_(dk); return { ok: false, err: 'wrong' }; }
+    if (dev) { setProp_('D_' + sha_(dev), String(Date.now())); if (dk) cache_().remove('F_' + dk); }
     var t = token_(24);
     setProp_('S_' + sha_(t), String(Date.now() + SESSION_MS_));
     cleanSessions_();
@@ -131,14 +136,39 @@ var API_ = {
     var h = Math.max(1, Math.min(48, Math.floor(+a.p_hours || 12))), t = token_(24), kind = ['screen', 'desk', 'host'].indexOf(a.p_kind) >= 0 ? a.p_kind : 'tablet';
     var rec = { id: token_(6), kind: kind, label: cut_(a.p_label || '', 40), created: Date.now(), exp: Date.now() + h * 3600000, revoked: false, seen: 0, draws: 0 };
     setProp_('P_' + sha_(t), JSON.stringify(rec));
-    return { ok: true, id: rec.id, token: t, exp: rec.exp };
+    // a 6-digit pairing code for screens that cannot scan: good for 10 minutes, once, for this kind of screen only
+    cleanCodes_();
+    var code = '', ck = '';
+    for (var i = 0; i < 20; i++) { code = String(randInt_(1000000) + 1000000).slice(1); ck = 'C_' + sha_('code:' + code); if (!prop_(ck)) break; }
+    setProp_(ck, JSON.stringify({ pk: 'P_' + sha_(t), kind: kind, exp: Date.now() + CODE_MS_ }));
+    return { ok: true, id: rec.id, token: t, exp: rec.exp, code: code, codeExp: Date.now() + CODE_MS_ };
+  },
+  // a screen that typed its pairing code gets its own key for the same pairing; the code is then used up
+  pub_pair: function (a) {
+    var kind = ['tablet', 'screen', 'desk', 'host'].indexOf(a.p_kind) >= 0 ? a.p_kind : null, code = String(a.p_code || '').replace(/\D/g, '');
+    if (!kind || code.length !== 6) return { ok: false, err: 'bad' };
+    if (failed_('paircode') >= CODE_FAILS_) return { ok: false, err: 'locked' };
+    return locked_(function () {
+      var ck = 'C_' + sha_('code:' + code), v = prop_(ck), c = null;
+      try { c = v ? JSON.parse(v) : null; } catch (e) { c = null; }
+      if (!c || c.exp <= Date.now()) { if (c) delProp_(ck); fail_('paircode'); return { ok: false, err: 'bad' }; }
+      if (c.kind !== kind) { fail_('paircode'); return { ok: false, err: 'kind' }; }
+      delProp_(ck);
+      var r = pair_(c.pk);
+      if (!r || r.revoked || r.exp <= Date.now()) return { ok: false, err: 'bad' };
+      var t = token_(24); r.viaCode = true;
+      setProp_('P_' + sha_(t), JSON.stringify(r));
+      return { ok: true, token: t, kind: r.kind, exp: r.exp };
+    });
   },
   adm_pair_list: function (a) {
     if (role_(a.p_token) !== 'admin') return { ok: false, err: 'auth' };
     var now = Date.now(), out = [];
+    var by = {};
     allProps_('P_').forEach(function (k) {
       var r = pair_(k); if (!r || now - r.created > 7 * 86400000) return;
-      r.active = !r.revoked && r.exp > now; r.seen = +(cache_().get('seen_' + r.id) || r.seen || 0); out.push(r);
+      r.active = !r.revoked && r.exp > now; r.seen = +(cache_().get('seen_' + r.id) || r.seen || 0);
+      var o = by[r.id]; if (!o) { by[r.id] = r; out.push(r); } else { o.active = o.active || r.active; o.draws = (o.draws || 0) + (r.draws || 0); o.seen = Math.max(o.seen || 0, r.seen || 0); }
     });
     out.sort(function (x, y) { return y.created - x.created; });
     return { ok: true, now: now, pairs: out };
@@ -244,7 +274,7 @@ var API_ = {
   phone_checkin: function () { return { ok: false, err: 'off' }; },
   phone_status: function () { return { ok: false, err: 'off' }; },
   pub_cheer: function () { return { ok: false, err: 'off' }; },
-  pub_info: function () { var c = {}; try { c = db_().cfg; } catch (x) { } return { off: true, lookup: !!c.lookupOn, title: c.title || '', sub: c.sub || '', stage: { phase: 'idle', winners: [] } }; }
+  pub_info: function () { var c = {}; try { c = db_().cfg; } catch (x) { } return { off: true, lookup: !!c.lookupOn, open: !c.domainLinks, title: c.title || '', sub: c.sub || '', stage: { phase: 'idle', winners: [] } }; }
 };
 
 /* ---------------- drawing ---------------- */
@@ -433,7 +463,7 @@ function cfgTo_(k, v) {
 function cfgFrom_(k, v) {
   if (k === 'mode') return /號碼|number/.test(String(v)) ? 'number' : 'name';
   if (k === 'motion') { var s = String(v); for (var m in MOTION_) if (MOTION_[m] === s || m === s) return m; return 'showy'; }
-  if (k === 'checkedInOnly' || k === 'donorRedraw' || k === 'phoneOn' || k === 'lookupOn') return v === true || /^(是|true|y|yes|1)$/i.test(String(v));
+  if (k === 'checkedInOnly' || k === 'donorRedraw' || k === 'phoneOn' || k === 'lookupOn' || k === 'domainLinks') return v === true || /^(是|true|y|yes|1)$/i.test(String(v));
   if (k === 'numMax') return v === '' ? null : Math.floor(+v) || null;
   if (v === '') return '';
   return String(v);
@@ -510,7 +540,7 @@ function writeDons_(d) {
 }
 function ver_() { var c = cache_().get('ver'); if (c) return c; var v = prop_('ver') || '1'; cache_().put('ver', v, 21600); return v; }
 function bump_() { var v = String(Date.now()) + token_(2); setProp_('ver', v); cache_().put('ver', v, 21600); }
-function onEdit() { try { bump_(); } catch (e) { } }
+function onEdit(e) { if (!e || !e.range || typeof e.range.getSheet !== 'function') return; try { bump_(); } catch (x) { } }
 
 /* ---------------- auth, pairing, cheers ---------------- */
 function role_(tok) {
@@ -532,6 +562,7 @@ function pairOk_(tok, kind) {
   if (r.revoked || r.exp <= Date.now() || r.kind !== kind) return null;
   return r;
 }
+function cleanCodes_() { var now = Date.now(); allProps_('C_').forEach(function (k) { var c = null; try { c = JSON.parse(prop_(k)); } catch (e) { } if (!c || c.exp <= now) delProp_(k); }); }
 function pair_(k) { var v = prop_(k); if (!v) return null; try { return JSON.parse(v); } catch (e) { return null; } }
 function seen_(p) { try { cache_().put('seen_' + p.id, String(Date.now()), 3600); } catch (e) { } }
 function cleanSessions_() { var now = Date.now(); allProps_('S_').forEach(function (k) { if (+prop_(k) < now) delProp_(k); }); }
@@ -573,22 +604,24 @@ function indexOf_(arr, id) { for (var i = 0; i < arr.length; i++) if (arr[i].id 
 
 /* ---------------- spreadsheet menu (only works inside the spreadsheet) ---------------- */
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('抽獎系統')
+  var ui = menuUi_(); if (!ui) return;
+  ui.createMenu('抽獎系統')
     .addItem('建立工作表', 'menuSetup')
     .addItem('設定管理密碼', 'menuSetCode')
     .addItem('登出所有電腦', 'menuLogoutAll')
     .addItem('撤銷全部平板與大螢幕配對', 'menuRevokeAll')
+    .addItem('解除登入與配對碼的錯誤鎖定', 'menuUnlock')
     .addToUi();
 }
 function menuSetup() {
-  var ui = SpreadsheetApp.getUi();
+  var ui = menuGuard_();
   ['prizes', 'people', 'draws', 'dons', 'cfg'].forEach(sheet_);
   var c = readCfg_(); if (!c.title) { c.title = '尾牙春酒抽獎'; c.mode = 'name'; c.motion = 'showy'; } writeCfg_(c);
   bump_();
   ui.alert('工作表已建立：獎項、人員、中獎紀錄、捐獎紀錄、設定。\n可以直接把名單貼進「人員」和「獎項」。');
 }
 function menuSetCode() {
-  var ui = SpreadsheetApp.getUi();
+  var ui = menuGuard_();
   if (prop_('admin_hash')) {
     var ok = ui.alert('已經設定過管理密碼', '要改成新的密碼嗎？改了之後所有電腦都要重新登入。', ui.ButtonSet.YES_NO);
     if (ok !== ui.Button.YES) return;
@@ -604,9 +637,12 @@ function menuSetCode() {
   allProps_('S_').forEach(function (k) { delProp_(k); cache_().remove('R_' + k.slice(2)); });
   ui.alert('管理密碼已設定。所有電腦都要用新密碼重新登入。');
 }
-function menuLogoutAll() { var ui = SpreadsheetApp.getUi(); allProps_('S_').forEach(function (k) { delProp_(k); cache_().remove('R_' + k.slice(2)); }); ui.alert('已登出所有電腦。'); }
+function menuUi_() { try { return SpreadsheetApp.getUi(); } catch (e) { return null; } }
+function menuGuard_() { var ui = menuUi_(); if (!ui) throw new Error('只能從試算表上方的「抽獎系統」選單執行'); return ui; }
+function menuUnlock() { var ui = menuGuard_(); var c = cache_(); c.remove('F_login'); c.remove('F_paircode'); c.remove('F_change'); c.remove('F_lookup'); ui.alert('已解除整個系統的登入和配對碼鎖定。個別電腦連錯的鎖定會在 10 分鐘後自動解除。'); }
+function menuLogoutAll() { var ui = menuGuard_(); allProps_('S_').forEach(function (k) { delProp_(k); cache_().remove('R_' + k.slice(2)); }); ui.alert('已登出所有電腦。'); }
 function menuRevokeAll() {
-  var ui = SpreadsheetApp.getUi(), n = 0;
+  var ui = menuGuard_(), n = 0;
   allProps_('P_').forEach(function (k) { var r = pair_(k); if (r && !r.revoked) { r.revoked = true; setProp_(k, JSON.stringify(r)); cache_().remove('PC_' + k); cache_().remove('R_' + k.slice(2)); n++; } });
   ui.alert('已撤銷 ' + n + ' 組配對。');
 }
