@@ -16,7 +16,7 @@ function runner(role) {
   });
   return mk(null, null);
 }
-function open(params, role, hash, store) {
+function open(params, role, hash, store, shared, sess) {
   const html = g.ctx.doGet({ parameter: params || {} }).getContent();
   const dom = new JSDOM(html, {
     url: 'https://n-abc-script.googleusercontent.com/userCodeAppPanel' + (hash || ''), runScripts: 'dangerously', pretendToBeVisual: true,
@@ -31,6 +31,9 @@ function open(params, role, hash, store) {
       w.navigator.vibrate = () => true;
       if (!w.TextDecoder) { w.TextDecoder = TextDecoder; w.TextEncoder = TextEncoder; }
       if (!w.Blob.prototype.arrayBuffer) w.Blob.prototype.arrayBuffer = function () { return new Promise(r => { const fr = new w.FileReader(); fr.onload = () => r(fr.result); fr.readAsArrayBuffer(this); }); };
+      const fake = m => ({ getItem: k => Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null, setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { Reflect.deleteProperty(m, k); }, clear: () => Object.keys(m).forEach(k => Reflect.deleteProperty(m, k)) });
+      if (shared) Object.defineProperty(w, 'localStorage', { value: fake(shared), configurable: true });
+      if (sess) Object.defineProperty(w, 'sessionStorage', { value: fake(sess), configurable: true });
       Object.entries(store || {}).forEach(([k, v]) => w.localStorage.setItem(k, v));
     }
   });
@@ -78,7 +81,7 @@ let ADM;
   ok('big screen opens on the stage', !$(S, '#stage').hidden);
   const T = open({ v: 't', k: tkey }, 'tablet');
   await waitFor(() => !$(T, '#t').hidden);
-  ok('tablet link opens the tablet page and keeps the key', !$(T, '#t').hidden && T.localStorage.getItem('lottery.tab') === tkey);
+  ok('tablet link opens the tablet page and keeps the key', !$(T, '#t').hidden && T.sessionStorage.getItem('lottery.tab') === tkey);
   await waitFor(() => /選擇獎項/.test($(T, '#tb-pz').textContent) || /工作人員/.test($(T, '#tb-st').textContent));
   ok('before staff choose a prize the button is off', $(T, '#tb-go').disabled && /工作人員/.test($(T, '#tb-st').textContent));
 
@@ -300,6 +303,35 @@ let ADM;
     ok('utf-8: desk shows the rare name whole and finds it by staff number', rn === '吉𠮷' && $(D, '#dk-list').textContent.includes('吉𠮷'), rn);
     const before2 = D.__opened.length; const sb = $(D, '#dk-list [data-slip]'); if (sb) sb.click(); await sleep(50);
     ok('utf-8: the slip prints the rare name whole', D.__opened.length === before2 + 1 && D.__opened[before2].includes('吉𠮷'));
+  }
+
+  // ---- seven tabs in one browser share localStorage; each keeps its own page through a refresh
+  {
+    await sleep(300); $$(A, '.tabs button').find(b => b.dataset.t === 'settings').click(); await sleep(200);
+    const mk = async (btn, v) => { const before = $(A, '#rp-link').textContent; $(A, btn).click(); await waitFor(() => $(A, '#rp-link').textContent !== before && new RegExp('v=' + v + '&k=[0-9a-f]{48}').test($(A, '#rp-link').textContent)); return /k=([0-9a-f]+)/.exec($(A, '#rp-link').textContent)[1]; };
+    const kS = await mk('#rp-scr', 's'), kT = await mk('#rp-tab', 't'), kD1 = await mk('#rp-desk', 'd'), kD2 = await mk('#rp-desk', 'd'), kH = await mk('#rp-host', 'h');
+    const LS = { 'lottery.adm': ADM };
+    const tabs = [['admin', { v: 'admin' }, '#admin'], ['stage', { v: 'stage' }, '#stage'], ['proj', { v: 's', k: kS }, '#stage'], ['tab', { v: 't', k: kT }, '#t'], ['desk1', { v: 'd', k: kD1 }, '#d'], ['desk2', { v: 'd', k: kD2 }, '#d'], ['host', { v: 'h', k: kH }, '#h'], ['look', { v: 'q' }, '#q']];
+    const sess = {}; tabs.forEach(t => { sess[t[0]] = {}; });
+    const role = n => (n === 'desk1' || n === 'desk2') ? 'desk' : n === 'proj' ? 'projector' : n;
+    const W = {}; for (const [n, p] of tabs) W[n] = open(p, role(n), '', null, LS, sess[n]);
+    const shows = (w, sel) => !$(w, sel).hidden && $(w, '#login').hidden;
+    const check = () => tabs.every(([n, , sel]) => shows(W[n], sel));
+    await waitFor(check, 8000);
+    ok('seven tabs in one browser each open their own page', check(), tabs.filter(([n, , sel]) => !shows(W[n], sel)).map(t => t[0]).join(','));
+    ok('the projector link did not touch the shared staff login', LS['lottery.adm'] === ADM && $(W.proj, '#ctrl').hidden === true && $(W.stage, '#ctrl').hidden === false);
+    ok('two desk tabs keep their own keys', sess.desk1['lottery.desk'] === kD1 && sess.desk2['lottery.desk'] === kD2);
+    for (const [n, p] of tabs) { W[n].close(); W[n] = open(p, role(n), '', null, LS, sess[n]); }
+    await waitFor(check, 8000);
+    ok('after a refresh every tab is still on its own page', check(), tabs.filter(([n, , sel]) => !shows(W[n], sel)).map(t => t[0]).join(','));
+    ok('desk, host, tablet and lookup tabs never used the staff login', !calls.some(c => ['desk', 'host', 'tab', 'look'].includes(c[0]) && /^adm_/.test(c[1])));
+    const LS2 = { 'lottery.adm': kS }, a2 = open({ v: 'admin' }, 'old', '', null, LS2, {});
+    await waitFor(() => !$(a2, '#login').hidden, 6000);
+    ok('a projector key left in the staff slot by version 3 is cleared, not obeyed', !$(a2, '#login').hidden && $(a2, '#stage').hidden && !('lottery.adm' in LS2));
+    const p2 = open({ v: 's', k: kS }, 'projector', '', null, LS, {});
+    await sleep(5); const first = $(p2, '#stage').className;
+    ok('while loading, the projector shows the green stage, not the white layout', /\bth\b/.test(first) && /\bboot\b/.test(first), first);
+    Object.values(W).forEach(w => w.close()); a2.close(); p2.close();
   }
 
   ok('no call was ever turned away for lack of rights by mistake', !calls.some(c => c[0] === 'stage' && c[1] === 'adm_write' && false));
