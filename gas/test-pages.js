@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path');
 const { JSDOM } = require('jsdom');
 const { loadGas } = require('./load.js');
 const dir = process.argv[2] || '/mnt/project-files/lucky-draw/apps-script';
-const files = { Index: fs.readFileSync(path.join(dir, 'Index.html'), 'utf8'), Bg: 'data:image/jpeg;base64,AAAA' };
+const files = { Index: fs.readFileSync(path.join(dir, 'Index.html'), 'utf8'), Bg: JSON.stringify({ bg: 'data:image/jpeg;base64,AAAA' }) };
 const res = []; const ok = (n, c, x) => res.push([c ? 'PASS' : 'FAIL', n, x ?? '']);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const g = loadGas({ files }); g.setup('staff-pass-9');

@@ -31,10 +31,12 @@ def build(head_scripts, bg_css):
 import cv2
 _im = cv2.resize(cv2.imread(os.path.join(PUB, 'art/stage-bg.jpg')), (1600, 900), interpolation=cv2.INTER_AREA)
 bg = base64.b64encode(cv2.imencode('.jpg', _im, [cv2.IMWRITE_JPEG_QUALITY, 80, cv2.IMWRITE_JPEG_PROGRESSIVE, 1])[1].tobytes()).decode()
-index = build('<script>window.LD_BOOT=<?!= boot ?>;</script><script>' + shim + '</script>',
-              "<style>:root{--stage-bg:url(<?!= include_('Bg') ?>)}</style>")
+index = build("<script>window.LD_BOOT=<?!= boot ?>;window.LD_ART=<?!= include_('Bg') ?>;</script><script>" + shim + '</script>', '')
 open(os.path.join(out, 'Index.html'), 'w', encoding='utf-8').write(index)
-open(os.path.join(out, 'Bg.html'), 'w', encoding='utf-8').write('data:image/jpeg;base64,' + bg)
+def b64(name, mime):
+    return 'data:' + mime + ';base64,' + base64.b64encode(open(os.path.join(PUB, 'art', name), 'rb').read()).decode()
+art = {'bg': 'data:image/jpeg;base64,' + bg, 'box': b64('box.webp', 'image/webp'), 'front': b64('box-front.webp', 'image/webp'), 'ball': b64('ball.webp', 'image/webp')}
+open(os.path.join(out, 'Bg.html'), 'w', encoding='utf-8').write(json.dumps(art))
 shutil.copy(os.path.join(ROOT, 'Code.gs'), os.path.join(out, 'Code.gs'))
 shutil.copy(os.path.join(ROOT, '安裝步驟.md'), os.path.join(out, '安裝步驟.md'))
 manifest = {
