@@ -80,6 +80,13 @@ fieldset{border:1px solid var(--line);border-radius:10px}
 .grp{margin:0 0 22px}
 .grp h3{font-size:18px;margin:0 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 tr.void td{text-decoration:line-through;color:var(--mute)}
+#npool{width:min(100%,1280px);border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:rgba(255,255,255,.02);text-align:start}
+#npool .nh{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--mute);margin-bottom:8px}#npool .nh b{color:var(--ink);font-weight:500}
+#npool .ng{display:flex;flex-wrap:wrap;gap:4px}#npool .ng i{font-style:normal;min-width:32px;padding:1px 0;text-align:center;font-size:12px;border:1px solid var(--line2);border-radius:5px;color:var(--ink)}#npool .ng i.x{opacity:.22}
+#slots.many{grid-template-columns:repeat(auto-fill,minmax(min(100%,118px),1fr));gap:10px}#slots.many .slot{min-height:72px;padding:10px 8px;border-radius:10px}#slots.many .slot .n{font-size:clamp(20px,2.4vw,34px)}#slots.many .slot .d{font-size:12px}
+#slots.many .slot:has(.give){padding-top:10px}#slots.many .slot .give{position:static;min-height:28px;padding:2px 8px;font-size:12px;margin-top:2px}
+#pz-name small{display:block;font-size:.4em;font-weight:500;color:var(--mute);letter-spacing:.06em;margin-bottom:.3em}
+#go.done{background:transparent;color:var(--mute);border-color:var(--line2)}
 .panel.rc{margin-bottom:22px}.panel.rc h3{font-size:18px;margin-bottom:4px}.panel.rc .row{align-items:end}.panel.rc label{flex:1 1 200px}
 /* stage */
 #stage{position:relative;min-height:100vh;background:radial-gradient(1000px 520px at 50% 42%,rgba(34,211,238,.06),transparent 70%),#08090d;color:#fff;display:flex;flex-direction:column;overflow:hidden;isolation:isolate}
@@ -191,7 +198,8 @@ tr.void td{text-decoration:line-through;color:var(--mute)}
         <h3 id="pf-h" style="font-size:20px;margin-bottom:10px">新增獎項</h3>
         <form id="pf" class="form">
           <input type="hidden" name="id">
-          <label>獎項名稱<input name="name" required placeholder="例如：頭獎 現金"></label>
+          <label>獎項名稱（實際獎品）<input name="name" required placeholder="例如：全聯禮券"></label>
+          <label>主題名稱（可不填，大螢幕會用這個當標題）<input name="theme" placeholder="例如：生活補給的一點餘裕"></label>
           <div class="grid">
             <label>類型<select name="type"><option value="normal">一般獎</option><option value="bonus">加碼獎</option></select></label>
             <label>名額<input name="qty" type="number" min="1" value="1" required></label>
@@ -279,7 +287,9 @@ tr.void td{text-decoration:line-through;color:var(--mute)}
         <label>活動名稱<input name="title" placeholder="2027 薰衣草森林春酒"></label>
         <label>副標<input name="sub" placeholder="例如：感謝大家一年的辛苦"></label>
         <label>手機參加連結（可留空，留空就用這個網站的網址產生 QR 碼）<input name="shareUrl" placeholder="https://..."></label>
-        <label class="chk"><input type="checkbox" name="checkedInOnly">只抽已報到的人</label>
+        <label>抽獎方式<select name="mode"><option value="name">抽姓名（用人員名單）</option><option value="number">抽號碼（例如摸彩券、桌卡號碼）</option></select></label>
+        <label>號碼範圍：1 到<input name="numMax" type="number" min="1" max="2000" placeholder="例如 133（抽號碼才需要）"></label>
+        <label class="chk"><input type="checkbox" name="checkedInOnly">只抽已報到的人（抽姓名時）</label>
         <label class="chk"><input type="checkbox" name="donorRedraw">捐出獎項的人可以再參加後面的抽獎</label>
         <div><button type="submit">儲存設定</button></div>
       </form>
@@ -308,6 +318,7 @@ tr.void td{text-decoration:line-through;color:var(--mute)}
     <div class="meta" id="s-meta"></div>
   </div>
   <div class="center">
+    <div id="npool" hidden><div class="nh"><b>號碼池</b><span id="np-n"></span></div><div class="ng" id="np-grid"></div></div>
     <div id="pz-name">請先在後台新增獎項</div>
     <div id="pz-sub"></div>
     <div id="slots"></div>
@@ -318,6 +329,7 @@ tr.void td{text-decoration:line-through;color:var(--mute)}
     <label style="display:flex;gap:6px;align-items:center">抽<input id="s-n" type="number" min="1" value="1" style="width:80px">名</label>
     <button id="go">開始抽獎</button>
     <button class="ghost" id="s-undo">復原上一次</button>
+    <button class="ghost" id="s-print">列印本獎領取單</button>
     <button class="ghost" id="s-bonus">＋加碼獎</button>
     <button class="ghost" id="s-qr">手機 QR</button>
     <button class="ghost" id="s-full">全螢幕</button>
@@ -381,12 +393,15 @@ const Z=id=>S.prizes.find(x=>x.id===id);
 const active=()=>S.draws.filter(d=>d.status==='won');
 const won=pid=>active().filter(d=>d.prizeId===pid).length;
 const left=p=>Math.max(0,(+p.qty||0)-won(p.id));
+const numMode=()=>S.cfg.mode==='number'&&+S.cfg.numMax>0;
+const numList=()=>Array.from({length:Math.min(2000,Math.max(0,Math.floor(+S.cfg.numMax||0)))},(_,i)=>({id:'n'+(i+1),name:(i+1)+' 號',num:i+1,dept:''}));
 function pool(p){
   const act=active(),wins=new Set(act.map(d=>d.personId));
   const donors=new Set(S.draws.filter(d=>d.status==='donated').map(d=>d.personId));
   const same=new Set(S.draws.filter(d=>d.prizeId===p.id&&d.status!=='void').map(d=>d.personId));
   const depts=p.depts||[];
-  return S.people.filter(x=>x.eligible!==false&&(!S.cfg.checkedInOnly||x.checkedIn)&&(!depts.length||depts.includes(x.dept||''))&&!same.has(x.id)&&(p.keepWinners||!wins.has(x.id))&&(p.keepWinners||S.cfg.donorRedraw||!donors.has(x.id)));
+  const base=numMode()?numList():S.people.filter(x=>x.eligible!==false&&(!S.cfg.checkedInOnly||x.checkedIn)&&(!depts.length||depts.includes(x.dept||'')));
+  return base.filter(x=>!same.has(x.id)&&(p.keepWinners||!wins.has(x.id))&&(p.keepWinners||S.cfg.donorRedraw||!donors.has(x.id)));
 }
 const deptList=()=>[...new Set(S.people.map(x=>x.dept||'').filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-Hant'));
 const rosterText=p=>(p.keepWinners?'保留已中獎者':'移除已中獎者')+((p.depts||[]).length?'・限 '+p.depts.join('、'):'・全部人');
@@ -401,7 +416,7 @@ function rAdmin(){
   const ds=deptList();
   $('#dl-depts').innerHTML=ds.map(d=>`<option value="${esc(d)}">`).join('');$('#dl-kinds').innerHTML=kindList(true).map(d=>`<option value="${esc(d)}">`).join('');
   $$('[data-depts]').forEach(box=>{const on=new Set($$('input',box).filter(i=>i.checked).map(i=>i.value));if(box.dataset.sel){JSON.parse(box.dataset.sel).forEach(v=>on.add(v));delete box.dataset.sel}box.innerHTML=ds.length?ds.map(d=>`<label class="chk"><input type="checkbox" value="${esc(d)}" ${on.has(d)?'checked':''}>${esc(d)}</label>`).join(''):'<span class="small muted">匯入人員後會出現部門</span>'});
-  if(tab==='prizes')$('#tb-prizes tbody').innerHTML=S.prizes.length?S.prizes.map(p=>`<tr><td>${esc(p.order??'')}</td><td><b>${esc(p.name)}</b>${p.sponsor?`<div class="small muted">${esc(p.sponsor)}</div>`:''}</td><td>${p.type==='bonus'?'<span class="pill b">加碼</span>':'<span class="pill">一般</span>'}</td><td>${money(p.amount)}</td><td>${esc(p.qty)}</td><td>${won(p.id)} / <b>${left(p)}</b></td><td class="small">${esc(rosterText(p))}<div class="muted">可抽 ${pool(p).length} 人</div></td><td><div class="row"><button class="ghost sm" data-ep="${p.id}">編輯</button><button class="ghost sm" data-dp="${p.id}">刪除</button></div></td></tr>`).join(''):'<tr><td colspan="8" class="muted">還沒有獎項。用右邊表單新增，或到「活動設定」載入示範資料。</td></tr>';
+  if(tab==='prizes')$('#tb-prizes tbody').innerHTML=S.prizes.length?S.prizes.map(p=>`<tr><td>${esc(p.order??'')}</td><td><b>${esc(p.name)}</b>${p.theme?`<div class="small muted">【${esc(p.theme)}】</div>`:''}${p.sponsor?`<div class="small muted">${esc(p.sponsor)}</div>`:''}</td><td>${p.type==='bonus'?'<span class="pill b">加碼</span>':'<span class="pill">一般</span>'}</td><td>${money(p.amount)}</td><td>${esc(p.qty)}</td><td>${won(p.id)} / <b>${left(p)}</b></td><td class="small">${esc(rosterText(p))}<div class="muted">可抽 ${pool(p).length} 人</div></td><td><div class="row"><button class="ghost sm" data-ep="${p.id}">編輯</button><button class="ghost sm" data-dp="${p.id}">刪除</button></div></td></tr>`).join(''):'<tr><td colspan="8" class="muted">還沒有獎項。用右邊表單新增，或到「活動設定」載入示範資料。</td></tr>';
   if(tab==='people'){
     const q=$('#q').value.trim().toLowerCase(),f=$('#qf').value,wins=new Map();act.forEach(d=>{wins.set(d.personId,[...(wins.get(d.personId)||[]),d.prizeName])});
     let rows=ppl.filter(x=>(!q||[x.empNo,x.name,x.dept,x.table,x.kind].join(' ').toLowerCase().includes(q))&&(!f||(f==='in'&&x.checkedIn)||(f==='out'&&!x.checkedIn)||(f==='won'&&wins.has(x.id))||(f==='off'&&x.eligible===false)));
@@ -418,17 +433,17 @@ function rAdmin(){
     const ds=S.draws.filter(d=>d.status==='donated').sort((a,b)=>a.donatedAt-b.donatedAt);
     $('#tb-don tbody').innerHTML=ds.length?ds.map(d=>`<tr><td>${tm(d.donatedAt)}</td><td><b>${esc(d.personName)}</b></td><td>${esc(d.dept)}</td><td>${esc(d.prizeName)}</td><td>${money(d.amount)}</td><td>${d.refilledName?esc(d.refilledName):'<span class="muted">待重抽</span>'}</td></tr>`).join(''):'<tr><td colspan="6" class="muted">目前沒有捐獎。</td></tr>';
   }
-  if(tab==='settings'&&!$('#cf').contains(document.activeElement)){const f=$('#cf');f.elements.title.value=S.cfg.title||'';f.elements.sub.value=S.cfg.sub||'';f.elements.shareUrl.value=S.cfg.shareUrl||'';f.elements.checkedInOnly.checked=!!S.cfg.checkedInOnly;f.elements.donorRedraw.checked=!!S.cfg.donorRedraw}
+  if(tab==='settings'&&!$('#cf').contains(document.activeElement)){const f=$('#cf');f.elements.title.value=S.cfg.title||'';f.elements.sub.value=S.cfg.sub||'';f.elements.shareUrl.value=S.cfg.shareUrl||'';f.elements.checkedInOnly.checked=!!S.cfg.checkedInOnly;f.elements.donorRedraw.checked=!!S.cfg.donorRedraw;f.elements.mode.value=S.cfg.mode==='number'?'number':'name';f.elements.numMax.value=S.cfg.numMax||''}
 }
 $('#rc-go').onclick=()=>printReceipts().catch(fail);$('#rc-prize').onchange=$('#rc-kind').onchange=()=>rcFill();
 $$('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));$$('[data-p]').forEach(s=>s.hidden=s.dataset.p!==tab);render()});
 $('#q').oninput=render;$('#qf').onchange=render;
 
 /* ---------- admin actions ---------- */
-function pfFill(p){const f=$('#pf');f.elements.id.value=p?.id||'';f.elements.name.value=p?.name||'';f.elements.type.value=p?.type||'normal';f.elements.qty.value=p?.qty||1;f.elements.amount.value=p?.amount??'';f.elements.order.value=p?.order??'';f.elements.sponsor.value=p?.sponsor||'';f.elements.keep.value=p?.keepWinners?'1':'0';const box=$('[data-depts=pf]');$$('input',box).forEach(i=>i.checked=(p?.depts||[]).includes(i.value));$('#pf-h').textContent=p?'編輯獎項':'新增獎項'}
+function pfFill(p){const f=$('#pf');f.elements.id.value=p?.id||'';f.elements.name.value=p?.name||'';f.elements.theme.value=p?.theme||'';f.elements.type.value=p?.type||'normal';f.elements.qty.value=p?.qty||1;f.elements.amount.value=p?.amount??'';f.elements.order.value=p?.order??'';f.elements.sponsor.value=p?.sponsor||'';f.elements.keep.value=p?.keepWinners?'1':'0';const box=$('[data-depts=pf]');$$('input',box).forEach(i=>i.checked=(p?.depts||[]).includes(i.value));$('#pf-h').textContent=p?'編輯獎項':'新增獎項'}
 $('#pf-reset').onclick=()=>pfFill(null);
 $('#pf').onsubmit=async e=>{e.preventDefault();const f=e.target,id=f.elements.id.value||uid(),old=Z(id);
-  const d={name:f.elements.name.value.trim(),type:f.elements.type.value,qty:Math.max(1,+f.elements.qty.value||1),amount:f.elements.amount.value===''?null:+f.elements.amount.value,order:f.elements.order.value===''?(old?.order??S.prizes.length+1):+f.elements.order.value,sponsor:f.elements.sponsor.value.trim(),keepWinners:f.elements.keep.value==='1',depts:$$('[data-depts=pf] input:checked').map(i=>i.value),createdAt:old?.createdAt||Date.now()};
+  const d={name:f.elements.name.value.trim(),theme:f.elements.theme.value.trim(),type:f.elements.type.value,qty:Math.max(1,+f.elements.qty.value||1),amount:f.elements.amount.value===''?null:+f.elements.amount.value,order:f.elements.order.value===''?(old?.order??S.prizes.length+1):+f.elements.order.value,sponsor:f.elements.sponsor.value.trim(),keepWinners:f.elements.keep.value==='1',depts:$$('[data-depts=pf] input:checked').map(i=>i.value),createdAt:old?.createdAt||Date.now()};
   if(!d.name)return;try{await put('prizes/'+id,d);toast('已儲存：'+d.name);pfFill(null)}catch(x){fail(x)}};
 $('#bulk-prizes-go').onclick=async()=>{const lines=$('#bulk-prizes').value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);if(!lines.length)return;let o=S.prizes.length;
   const jobs=lines.map(l=>{const c=l.split(/[,\t，]/).map(s=>s.trim());return()=>put('prizes/'+uid(),{name:c[0],qty:Math.max(1,+c[1]||1),amount:c[2]?+c[2].replace(/[^\d.]/g,''):null,sponsor:c[3]||'',type:'normal',keepWinners:false,depts:[],order:++o,createdAt:Date.now()+o})});
@@ -456,7 +471,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   if(D.copy)await exportCopy(D.copy);
   }catch(x){fail(x)}
 });
-$('#cf').onsubmit=async e=>{e.preventDefault();const f=e.target;const url=f.elements.shareUrl.value.trim();if(url&&!/^https:\/\//.test(url))return toast('連結要以 https:// 開頭');try{await put('meta/config',{title:f.elements.title.value.trim(),sub:f.elements.sub.value.trim(),shareUrl:url,checkedInOnly:f.elements.checkedInOnly.checked,donorRedraw:f.elements.donorRedraw.checked});toast('設定已儲存')}catch(x){fail(x)}};
+$('#cf').onsubmit=async e=>{e.preventDefault();const f=e.target;const url=f.elements.shareUrl.value.trim();if(url&&!/^https:\/\//.test(url))return toast('連結要以 https:// 開頭');const mode=f.elements.mode.value==='number'?'number':'name',numMax=f.elements.numMax.value===''?null:Math.min(2000,Math.max(1,Math.floor(+f.elements.numMax.value||0)));if(mode==='number'&&!numMax)return toast('抽號碼要填號碼範圍');try{await put('meta/config',{title:f.elements.title.value.trim(),sub:f.elements.sub.value.trim(),shareUrl:url,checkedInOnly:f.elements.checkedInOnly.checked,donorRedraw:f.elements.donorRedraw.checked,mode,numMax});toast('設定已儲存')}catch(x){fail(x)}};
 $('#clr-draws').onclick=async()=>{if(!await ask(`清除全部 ${S.draws.length} 筆中獎與捐獎紀錄？名單會保留。`,'清除'))return;try{await many(S.draws.map(d=>()=>del('draws/'+d.id)));await put('meta/stage',{phase:'idle',prizeId:S.stage.prizeId||null,at:Date.now()});toast('中獎紀錄已清除')}catch(x){fail(x)}};
 $('#clr-all').onclick=async()=>{if(!await ask('清空全部獎項、人員與中獎紀錄？這無法復原。','全部清空'))return;try{await many([...S.draws.map(d=>()=>del('draws/'+d.id)),...S.people.map(d=>()=>del('people/'+d.id)),...S.prizes.map(d=>()=>del('prizes/'+d.id))]);await put('meta/stage',{phase:'idle',prizeId:null,at:Date.now()});toast('已清空')}catch(x){fail(x)}};
 $('#demo').onclick=async()=>{if((S.people.length||S.prizes.length)&&!await ask('已經有資料了，還要再加入示範資料嗎？','加入'))return;
@@ -468,7 +483,7 @@ $('#demo').onclick=async()=>{if((S.people.length||S.prizes.length)&&!await ask('
 /* ---------- draw logic ---------- */
 async function commitDraw(p,picks){
   const batch=uid(),at=Date.now(),open=S.draws.filter(d=>d.prizeId===p.id&&d.status==='donated'&&!d.refilledBy).sort((a,b)=>a.donatedAt-b.donatedAt);
-  const docs=picks.map((x,i)=>({id:uid(),prizeId:p.id,prizeName:p.name,amount:p.amount??null,personId:x.id,personName:x.name,dept:x.dept||'',empNo:x.empNo||'',at:at+i,batch,status:'won'}));
+  const docs=picks.map((x,i)=>({id:uid(),prizeId:p.id,prizeName:p.name,amount:p.amount??null,personId:x.id,personName:x.name,dept:x.dept||'',empNo:x.empNo||'',...(x.num?{num:x.num}:{}),at:at+i,batch,status:'won'}));
   await many(docs.map(d=>()=>put('draws/'+d.id,(({id,...r})=>r)(d))));
   for(let i=0;i<docs.length&&i<open.length;i++)await upd('draws/'+open[i].id,{refilledBy:docs[i].id,refilledName:docs[i].personName});
   return {batch,docs};
@@ -488,28 +503,31 @@ let rolling=false,timer=null,shown=null;
 function curPrize(){return Z($('#s-prize').value)||Z(S.stage.prizeId)||S.prizes.find(p=>left(p)>0)||S.prizes[0]}
 function rStage(){
   const sel=$('#s-prize'),cur=sel.value||S.stage.prizeId;
-  sel.innerHTML=S.prizes.map(p=>`<option value="${p.id}">${esc(p.name)}（剩 ${left(p)}）${p.type==='bonus'?'・加碼':''}</option>`).join('');
+  sel.innerHTML=S.prizes.map(p=>`<option value="${p.id}">${p.theme?esc(p.theme)+'・':''}${esc(p.name)}（剩 ${left(p)}）${p.type==='bonus'?'・加碼':''}</option>`).join('');
   if(S.prizes.length){const want=Z(cur)?cur:(S.prizes.find(p=>left(p)>0)||S.prizes[0]).id;sel.value=want}
   const p=curPrize();const chk=S.people.filter(x=>x.checkedIn).length;
-  $('#s-meta').textContent=`報到 ${chk} / ${S.people.length} 人`;
+  $('#s-meta').textContent=numMode()?`抽號碼・1 到 ${numList().length}`:`報到 ${chk} / ${S.people.length} 人`;
+  rPool();
   if(rolling)return;
   if(!p){$('#pz-name').textContent='請先在後台新增獎項';$('#pz-sub').textContent='';$('#slots').innerHTML='';$('#prev').textContent='';return}
-  $('#pz-name').textContent=p.name;
-  $('#pz-sub').textContent=[p.type==='bonus'?'加碼獎':'',money(p.amount),p.sponsor,`剩 ${left(p)} / ${p.qty} 名`,`可抽 ${pool(p).length} 人`,p.type==='bonus'||p.keepWinners||(p.depts||[]).length?rosterText(p):''].filter(Boolean).join('　·　');
+  $('#pz-name').innerHTML=p.theme?`<small>${esc(p.name)}</small>【${esc(p.theme)}】`:esc(p.name);
+  $('#pz-sub').textContent=[p.type==='bonus'?'加碼獎':'',money(p.amount),p.sponsor,`剩 ${left(p)} / ${p.qty} 名`,`可抽 ${pool(p).length} ${numMode()?'個號碼':'人'}`,p.type==='bonus'||p.keepWinners||(p.depts||[]).length?rosterText(p):''].filter(Boolean).join('　·　');
   const n=$('#s-n');if(+n.value>left(p))n.value=Math.max(1,left(p));
+  const go=$('#go');if(!left(p)){go.textContent='本獎已抽完';go.disabled=true;go.classList.add('done')}else if(go.classList.contains('done')){go.textContent='開始抽獎';go.disabled=false;go.classList.remove('done')}
   const st=S.stage;
   if(st.phase==='revealed'&&st.prizeId===p.id&&st.batch){const ds=S.draws.filter(d=>d.batch===st.batch);drawSlots(ds)}
   else{$('#slots').innerHTML='';$('#slots').parentElement.classList.remove('big1')}
   const prev=active().filter(d=>d.prizeId===p.id&&d.batch!==st.batch).map(d=>d.personName);
   $('#prev').textContent=prev.length?'本獎項已抽出：'+prev.join('、'):'';
 }
-function drawSlots(ds){const box=$('#slots');box.parentElement.classList.toggle('big1',ds.length===1);
+function rPool(){const box=$('#npool');if(!box)return;if(!numMode()){box.hidden=true;return}box.hidden=false;const L=numList(),used=new Set(active().map(d=>d.personId));$('#np-grid').innerHTML=L.map(x=>`<i class="${used.has(x.id)?'x':''}">${x.num}</i>`).join('');$('#np-n').textContent=`剩餘 ${L.filter(x=>!used.has(x.id)).length} / ${L.length} 個號碼`}
+function drawSlots(ds){const box=$('#slots');box.parentElement.classList.toggle('big1',ds.length===1);box.classList.toggle('many',ds.length>8);
   box.innerHTML=ds.map(d=>`<div class="slot ${d.status!=='won'?'gone':''}" data-id="${d.id}"><div class="n">${esc(d.personName)}</div><div class="d">${esc([d.dept,P(d.personId)?.table?'第 '+P(d.personId).table+' 桌':''].filter(Boolean).join('・'))}${d.status==='donated'?'・已捐出':d.status==='void'?'・已作廢':''}</div>${d.status==='won'&&canEdit?`<button class="sm give" data-give="${d.id}">捐出重抽</button>`:''}</div>`).join('');
 }
-async function startRoll(){const p=curPrize();if(!p)return toast('請先新增獎項');if(!left(p))return toast('這個獎項已經抽完了');const pl=pool(p);if(!pl.length)return toast('名冊裡沒有可以抽的人');
+async function startRoll(){const p=curPrize();if(!p)return toast('請先新增獎項');if(!left(p))return toast('這個獎項已經抽完了');const pl=pool(p);if(!pl.length)return toast(numMode()?'號碼池裡沒有可以抽的號碼':'名冊裡沒有可以抽的人');
   const n=Math.min(Math.max(1,+$('#s-n').value||1),left(p),pl.length);$('#s-n').value=n;
   rolling=true;$('#stage').classList.add('rolling');$('#go').textContent='停！';$('#go').classList.add('stop');
-  const box=$('#slots');box.parentElement.classList.toggle('big1',n===1);box.innerHTML=Array.from({length:n},()=>`<div class="slot roll"><div class="n"></div><div class="d"></div></div>`).join('');$('#prev').textContent='';
+  const box=$('#slots');box.parentElement.classList.toggle('big1',n===1);box.classList.toggle('many',n>8);box.innerHTML=Array.from({length:n},()=>`<div class="slot roll"><div class="n"></div><div class="d"></div></div>`).join('');$('#prev').textContent='';
   const tick=()=>{$$('#slots .slot').forEach(s=>{const x=pl[rnd(pl.length)];s.querySelector('.n').textContent=x.name;s.querySelector('.d').textContent=x.dept||''})};tick();timer=setInterval(tick,65);
   setStage({prizeId:p.id,phase:'rolling'});
 }
@@ -524,6 +542,7 @@ async function stopRoll(){const p=curPrize();const pl=pool(p);const n=Math.min(+
   await setStage({prizeId:p.id,phase:'revealed',batch:res.batch,winners:res.docs.map(d=>d.personName)});
 }
 $('#go').onclick=()=>rolling?stopRoll():startRoll();
+$('#s-print').onclick=()=>{const p=curPrize();if(!p)return toast('請先新增獎項');printReceipts(p.id,'').catch(fail)};
 $('#s-prize').onchange=()=>{setStage({prizeId:$('#s-prize').value,phase:'idle'});$('#s-n').value=1};
 $('#s-undo').onclick=async()=>{const act=active();if(!act.length)return toast('沒有可以復原的抽獎');const last=act.reduce((a,b)=>b.at>a.at?b:a);const ds=act.filter(d=>d.batch===last.batch);
   if(!await ask(`復原上一次抽獎（${ds[0].prizeName}：${ds.map(d=>d.personName).join('、')}）？名額會回到獎池。`,'復原'))return;try{await voidDraws(ds);await setStage({prizeId:last.prizeId,phase:'idle'});toast('已復原')}catch(x){fail(x)}};
@@ -579,7 +598,7 @@ async function exportPrint(kind){const w=window.open('','_blank');const T=table(
   const html=`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4;margin:14mm}body{font:12pt/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#000;margin:0}h1{font-size:18pt;margin:0 0 4pt}p{margin:0 0 10pt;color:#444}table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:5pt 6pt;text-align:left}th{background:#eee}thead{display:table-header-group}tr{page-break-inside:avoid}${kind==='signin'||kind==='results'?'td:last-child{width:32%}':''}.bar{margin:10pt 0}@media print{.bar{display:none}}</style></head><body><div class="bar"><button onclick="print()">列印</button></div><h1>${esc(title)}</h1><p>列印日期 ${today()}・共 ${T.r.length} 筆</p><table><thead><tr>${T.h.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${T.r.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table><script>setTimeout(()=>print(),400)<\/script></body></html>`;
   if(w&&w.document){w.document.open();w.document.write(html);w.document.close()}else await save(`${T.t}-${today()}.html`,html)}
 function kindList(base){const s=new Set(base?['正職','兼職']:[]);S.people.forEach(x=>{if(x.kind)s.add(x.kind)});return [...s]}
-function rcRows(){const pz=$('#rc-prize')?.value||'',k=$('#rc-kind')?.value||'',out=[];
+function rcRows(fp,fk){const pz=fp!==undefined?fp:($('#rc-prize')?.value||''),k=fk!==undefined?fk:($('#rc-kind')?.value||''),out=[];
   S.prizes.forEach(p=>{if(pz&&p.id!==pz)return;active().filter(d=>d.prizeId===p.id).sort((a,b)=>a.at-b.at).forEach(d=>{const x=P(d.personId)||{};const kd=x.kind||'';if(k==='__none'?kd:(k&&kd!==k))return;out.push({p,d,x,kd})})});return out}
 function rcFill(){const a=$('#rc-prize'),b=$('#rc-kind');if(!a||!b)return;const va=a.value,vb=b.value;
   a.innerHTML='<option value="">全部獎項</option>'+S.prizes.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}${p.type==='bonus'?'（加碼）':''}</option>`).join('');
@@ -587,9 +606,9 @@ function rcFill(){const a=$('#rc-prize'),b=$('#rc-kind');if(!a||!b)return;const 
   b.innerHTML='<option value="">全部人員</option>'+ks.map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join('')+(none&&ks.length?'<option value="__none">未填類型</option>':'');
   if([...a.options].some(o=>o.value===va))a.value=va;if([...b.options].some(o=>o.value===vb))b.value=vb;
   const n=rcRows().length;$('#rc-n').textContent=`符合 ${n} 張`;$('#rc-go').disabled=!n}
-async function printReceipts(){const rows=rcRows();if(!rows.length)return toast('沒有符合的得主');const ev=S.cfg.title||'尾牙春酒抽獎',title=ev+'｜領獎回條';
-  const one=({p,d,x,kd})=>`<section class="rc"><header><b>${esc(ev)}</b><span>領獎回條</span></header><div class="prize">${esc(p.name)}${p.type==='bonus'?'<i>加碼獎</i>':''}</div><div class="amt">${p.amount||p.amount===0?'獎金 / 價值　'+esc(money(p.amount)):'&nbsp;'}${p.sponsor?'<span>提供：'+esc(p.sponsor)+'</span>':''}</div><table><tr><th>得獎人</th><td class="nm">${esc(d.personName)}</td><th>員工編號</th><td>${esc(x.empNo||d.empNo||'')}</td></tr><tr><th>部門</th><td>${esc(x.dept||d.dept||'')}</td><th>人員類型</th><td>${esc(kd)}</td></tr><tr><th>桌號</th><td>${esc(x.table||'')}</td><th>抽出時間</th><td>${esc(tm(d.at))}${S.draws.some(o=>o.refilledBy===d.id)?'（捐出後重抽）':''}</td></tr></table><footer><div>領獎人簽名<span></span></div><div>領獎日期<span></span></div><div>發放人<span></span></div></footer><small>編號 ${esc(String(d.id).slice(-6).toUpperCase())}</small></section>`;
-  const html=`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4;margin:10mm 12mm}*{box-sizing:border-box}body{font:11pt/1.4 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#000;margin:0;background:#fff}.bar{margin:10pt 0;display:flex;gap:10pt;align-items:center}@media print{.bar{display:none}}.rc{position:relative;height:89mm;padding:7mm 6mm 5mm;border-bottom:1px dashed #777;page-break-inside:avoid;display:flex;flex-direction:column}.rc:nth-of-type(3n){page-break-after:always;border-bottom:0}.rc:last-of-type{page-break-after:auto}header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #000;padding-bottom:2mm;font-size:12pt}header span{font-size:14pt;font-weight:700;letter-spacing:.3em}.prize{font-size:20pt;font-weight:700;margin:3mm 0 0}.prize i{font-style:normal;font-size:10pt;border:1px solid #000;padding:0 2mm;margin-left:3mm;vertical-align:middle}.amt{font-size:11pt;margin:1mm 0 3mm;display:flex;gap:8mm}table{width:100%;border-collapse:collapse}th,td{border:1px solid #555;padding:1.6mm 2.4mm;text-align:left;font-size:10.5pt}th{width:18mm;background:#f1f1f1;font-weight:500;white-space:nowrap}td.nm{font-size:13pt;font-weight:700}footer{margin-top:auto;display:flex;gap:6mm}footer div{flex:1;font-size:10pt;display:flex;align-items:flex-end;gap:2mm}footer span{flex:1;border-bottom:1px solid #000;height:9mm}small{position:absolute;right:6mm;top:2mm;font-size:8pt;color:#666}</style></head><body><div class="bar"><button onclick="print()">列印</button><span>共 ${rows.length} 張・一頁三張・沿虛線剪開</span></div>${rows.map(one).join('')}<script>setTimeout(()=>print(),400)<\/script></body></html>`;
+async function printReceipts(fp,fk){const rows=rcRows(fp,fk);if(!rows.length)return toast('沒有符合的得主');const ev=S.cfg.title||'尾牙春酒抽獎',title=ev+'｜領獎回條';
+  const one=({p,d,x,kd})=>`<section class="rc"><header><b>${esc(ev)}</b><span>領獎回條</span></header>${p.theme?`<div class="theme">【${esc(p.theme)}】</div>`:''}<div class="prize">${esc(p.name)}${p.type==='bonus'?'<i>加碼獎</i>':''}</div><div class="amt">${p.amount||p.amount===0?'獎金 / 價值　'+esc(money(p.amount)):'&nbsp;'}${p.sponsor?'<span>提供：'+esc(p.sponsor)+'</span>':''}</div><table>${d.num!=null?`<tr><th>得獎號碼</th><td class="nm">${esc(d.num)}</td><th>姓名</th><td></td></tr><tr><th>部門</th><td></td><th>員工編號</th><td></td></tr><tr><th>桌號</th><td></td><th>抽出時間</th>`:`<tr><th>得獎人</th><td class="nm">${esc(d.personName)}</td><th>員工編號</th><td>${esc(x.empNo||d.empNo||'')}</td></tr><tr><th>部門</th><td>${esc(x.dept||d.dept||'')}</td><th>人員類型</th><td>${esc(kd)}</td></tr><tr><th>桌號</th><td>${esc(x.table||'')}</td><th>抽出時間</th>`}<td>${esc(tm(d.at))}${S.draws.some(o=>o.refilledBy===d.id)?'（捐出後重抽）':''}</td></tr></table><footer><div>領獎人簽名<span></span></div><div>領獎日期<span></span></div><div>發放人<span></span></div></footer><small>編號 ${esc(String(d.id).slice(-6).toUpperCase())}</small></section>`;
+  const html=`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4;margin:10mm 12mm}*{box-sizing:border-box}body{font:11pt/1.4 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#000;margin:0;background:#fff}.bar{margin:10pt 0;display:flex;gap:10pt;align-items:center}@media print{.bar{display:none}}.rc{position:relative;height:89mm;padding:7mm 6mm 5mm;border-bottom:1px dashed #777;page-break-inside:avoid;display:flex;flex-direction:column}.rc:nth-of-type(3n){page-break-after:always;border-bottom:0}.rc:last-of-type{page-break-after:auto}header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #000;padding-bottom:2mm;font-size:12pt}header span{font-size:14pt;font-weight:700;letter-spacing:.3em}.theme{font-size:10.5pt;margin:2mm 0 0;color:#333}.prize{font-size:20pt;font-weight:700;margin:2mm 0 0}.prize i{font-style:normal;font-size:10pt;border:1px solid #000;padding:0 2mm;margin-left:3mm;vertical-align:middle}.amt{font-size:11pt;margin:1mm 0 3mm;display:flex;gap:8mm}table{width:100%;border-collapse:collapse}th,td{border:1px solid #555;padding:1.6mm 2.4mm;text-align:left;font-size:10.5pt}th{width:18mm;background:#f1f1f1;font-weight:500;white-space:nowrap}td.nm{font-size:13pt;font-weight:700}footer{margin-top:auto;display:flex;gap:6mm}footer div{flex:1;font-size:10pt;display:flex;align-items:flex-end;gap:2mm}footer span{flex:1;border-bottom:1px solid #000;height:9mm}small{position:absolute;right:6mm;top:2mm;font-size:8pt;color:#666}</style></head><body><div class="bar"><button onclick="print()">列印</button><span>共 ${rows.length} 張・一頁三張・沿虛線剪開</span></div>${rows.map(one).join('')}<script>setTimeout(()=>print(),400)<\/script></body></html>`;
   const w=window.open('','_blank');if(w&&w.document){w.document.open();w.document.write(html);w.document.close()}else await save(`領獎回條-${today()}.html`,html)}
 async function exportCsv(kind){const T=table(kind),q=c=>{c=String(c??'');return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c};await save(`${T.t}-${today()}.csv`,'\ufeff'+[T.h,...T.r].map(r=>r.map(q).join(',')).join('\r\n'))}
 async function exportCopy(kind){const T=table(kind);try{await navigator.clipboard.writeText([T.h,...T.r].map(r=>r.map(c=>String(c??'').replace(/[\t\n]/g,' ')).join('\t')).join('\n'));toast('已複製，可直接貼到 Excel 或 Google 試算表')}catch(_){toast('瀏覽器不允許複製')}}
