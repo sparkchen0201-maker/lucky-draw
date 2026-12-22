@@ -698,6 +698,7 @@ function isGrand(p){if(!p)return false;if(p.type==='bonus'||/頭獎|特獎|大�
 function rollOne(s){if(!R)return;const x=R.pl[rnd(R.pl.length)];s.innerHTML=slotHtml(numMode()?x.num:x.name,x.dept,x.table);const n=s.firstChild;if(R.lv&&n&&n.animate)n.animate([{transform:'translateY(-24%)',opacity:.3},{transform:'none',opacity:1}],{duration:R.lv>1?75:58,easing:'ease-out'})}
 function rStage(){
   const sel=$('#s-prize'),cur=sel.value||S.stage.prizeId;
+  if(settling){rPool();return}
   sel.innerHTML=S.prizes.map(p=>`<option value="${p.id}">${p.theme?esc(p.theme)+'：':''}${esc(p.name)}（剩 ${left(p)}）${p.type==='bonus'?'加碼':''}</option>`).join('');
   if(S.prizes.length){const want=Z(cur)?cur:(S.prizes.find(p=>left(p)>0)||S.prizes[0]).id;sel.value=want}
   const p=curPrize();const chk=S.people.filter(x=>x.checkedIn).length,nm=numMode();
