@@ -165,7 +165,8 @@ td .row{flex-wrap:nowrap;gap:6px}
 #slots.many .slot{padding:.6vw .7vw;border-top-width:.18vw}
 #slots.many .slot .n{font-size:min(2.6vw,calc(94cqi / var(--k,3)));margin-top:0}
 #slots.many .slot .d{font-size:clamp(11px,.8vw,15px);margin-bottom:0}
-#slots.many .slot .give{position:static;margin-top:auto;align-self:flex-start;min-height:28px;font-size:12px}
+#slots.many .slot .give{position:absolute;inset-inline-end:.4vw;bottom:.4vw;min-height:26px;padding:0 8px;font-size:12px;opacity:0;transition:opacity .15s}
+#slots.many .slot:hover .give,#slots.many .slot .give:focus-visible{opacity:1}
 #slots.many .slot:has(.give){padding-bottom:.6vw}
 /* number tiles: departure board */
 #slots.num{flex:0 0 auto;grid-template-columns:repeat(auto-fill,minmax(max(72px,5vw),1fr));grid-auto-rows:max(52px,3.9vw);gap:.5vw;overflow:visible}
@@ -810,7 +811,7 @@ $('#s-undo').onclick=async()=>{const act=active();if(!act.length)return toast('�
   if(!await ask(`復原上一次抽獎（${ds[0].prizeName}：${ds.map(d=>d.personName).join('、')}）？名額會回到獎池。`,'復原'))return;try{await voidDraws(ds);nAuto=true;celeMsg='';await setStage({prizeId:last.prizeId,phase:'idle'});toast('已復原')}catch(x){fail(x)}};
 $('#s-bonus').onclick=()=>{const ds=deptList();modal(`<h3>現場加碼獎</h3><form id="bf" class="form"><label>獎項名稱<input name="name" value="加碼獎" required></label><div class="grid"><label>金額（元）<input name="amount" type="number" min="0" placeholder="例如 6000"></label><label>名額<input name="qty" type="number" min="1" value="1" required></label></div><label>加碼人<input name="sponsor" placeholder="例如：總經理"></label><fieldset class="panel" style="padding:10px 12px"><legend class="small muted">抽獎名冊</legend><label class="chk"><input type="radio" name="keep" value="0" checked>移除已抽中人員</label><label class="chk"><input type="radio" name="keep" value="1">保留已抽中人員</label><div class="small muted" style="margin-top:8px">只限這些部門（都不勾＝全部人）</div><div class="depts">${ds.map(d=>`<label class="chk"><input type="checkbox" name="dp" value="${esc(d)}">${esc(d)}</label>`).join('')||'<span class="small muted">沒有部門資料</span>'}</div></fieldset><div class="row"><button type="submit">新增並切換到這個獎</button><button type="button" class="ghost" id="bf-no">取消</button></div></form>`);
   $('#bf-no').onclick=close;$('#bf').onsubmit=async e=>{e.preventDefault();const f=e.target,id=uid();const d={name:f.elements.name.value.trim()||'加碼獎',type:'bonus',amount:f.elements.amount.value===''?null:+f.elements.amount.value,qty:Math.max(1,+f.elements.qty.value||1),sponsor:f.elements.sponsor.value.trim(),keepWinners:f.elements.keep.value==='1',depts:$$('#bf input[name=dp]:checked').map(i=>i.value),order:(Math.max(0,...S.prizes.map(p=>+p.order||0))+1),createdAt:Date.now()};
-    try{await put('prizes/'+id,d);close();S.prizes.push({id,...d});await setStage({prizeId:id,phase:'idle'});$('#s-prize').value=id;nAuto=true;celeMsg='';render();toast('加碼獎已新增：'+d.name)}catch(x){fail(x)}}};
+    try{await put('prizes/'+id,d);close();if(!S.prizes.some(x=>x.id===id))S.prizes.push({id,...d});await setStage({prizeId:id,phase:'idle'});$('#s-prize').value=id;nAuto=true;celeMsg='';render();toast('加碼獎已新增：'+d.name)}catch(x){fail(x)}}};
 $('#s-qr').onclick=()=>{const b=$('#qrbox');b.classList.toggle('on');if(b.classList.contains('on'))makeQr()};
 function makeQr(){const u=S.cfg.shareUrl||(location.origin+location.pathname);const q=$('#qr');q.innerHTML='';if(window.QRCode)new QRCode(q,{text:u.split('#')[0]+'#m',width:180,height:180,correctLevel:QRCode.CorrectLevel.M});else q.textContent=u}
 $('#s-full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('#stage').requestFullscreen()}catch(_){toast('這個視窗不允許全螢幕，請用瀏覽器的全螢幕（F11 或 ⌃⌘F）')}};
