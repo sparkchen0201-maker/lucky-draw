@@ -95,7 +95,7 @@ var API_ = {
         var arr = d[c], i = indexOf_(arr, id);
         if (o.op === 'delete') { if (i >= 0) arr.splice(i, 1); }
         else if (o.op === 'set') { var v = copy_(data); v.id = id; if (i >= 0) arr[i] = v; else arr.push(v); }
-        else if (o.op === 'update') { if (i >= 0) arr[i] = merge_(arr[i], data); else { var w = copy_(data); w.id = id; arr.push(w); } }
+        else if (o.op === 'update') { if (i >= 0) arr[i] = merge_(arr[i], data); else return; } // a late update for a row that is gone is dropped, never turned into a new row
         else throw new Error('bad op');
         touched[c] = 1;
       });
@@ -106,6 +106,20 @@ var API_ = {
   adm_draw: function (a) {
     if (role_(a.p_token) !== 'admin') return { ok: false, err: 'auth' };
     return draw_(a.p_prize, a.p_n, a.p_req, 'staff');
+  },
+  // take back one whole round (every winner drawn by the same press); records stay in the sheet marked void
+  adm_undo_batch: function (a) {
+    if (role_(a.p_token) !== 'admin') return { ok: false, err: 'auth' };
+    if (!a.p_batch || String(a.p_batch).length > 64) return { ok: false, err: 'bad' };
+    return locked_(function () {
+      var d = dbFresh_(), b = String(a.p_batch);
+      return voidSome_(d, function (x) { return x.batch === b; });
+    });
+  },
+  // every prize back to not drawn; prizes and people stay, old records stay in the sheet marked void
+  adm_reset_all: function (a) {
+    if (role_(a.p_token) !== 'admin') return { ok: false, err: 'auth' };
+    return locked_(function () { return voidSome_(dbFresh_(), function () { return true; }, true); });
   },
   // the big screen says it has finished showing a draw, so the tablet can unlock
   stage_shown: function (a) {
@@ -204,6 +218,18 @@ function draw_(prizeId, n, req, by) {
     reqPut_(req, r);
     return r;
   });
+}
+function voidSome_(d, pick, all) {
+  var t = Date.now(), ids = {}, n = 0, pz = null;
+  d.draws.forEach(function (x) {
+    if ((x.status === 'won' || x.status === 'donated') && pick(x)) { x.status = 'void'; x.voidAt = t; ids[x.id] = 1; n++; if (!pz) pz = x.prizeId; }
+  });
+  if (!n) return { ok: true, n: 0 };
+  d.draws.forEach(function (x) { if (x.refilledBy && (all || ids[x.refilledBy])) { x.refilledBy = null; x.refilledName = null; } });
+  save_(d, { draws: 1 });
+  var st = stage_();
+  setStage_({ prizeId: all ? (st.prizeId || null) : pz, phase: 'idle', batch: null, winners: [], at: t });
+  return { ok: true, n: n, prizeId: all ? (st.prizeId || null) : pz };
 }
 // how long the big screen takes to show a draw, with room to spare; after this the result counts as shown even if the screen dropped out
 function showMs_(n, grand) {

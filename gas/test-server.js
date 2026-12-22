@@ -118,5 +118,37 @@ const cnt = {}; for (let i = 0; i < 800; i++) { const r = g2.api('adm_draw', { p
 const vals = Object.values(cnt);
 ok('secure random spreads evenly (800 draws over 8 people, each 70-130)', vals.length === 8 && vals.every(v => v > 70 && v < 130), JSON.stringify(cnt));
 
+// undo a whole round, 復歸, and late updates after a clear
+{
+  const g3 = loadGas(); g3.setup('abcdef12'); const T3 = g3.api('adm_login', { p_code: 'abcdef12' }).token; const X = (f, a) => g3.api(f, Object.assign({ p_token: T3 }, a));
+  X('adm_write', { p_ops: [...Array.from({ length: 40 }, (_, i) => ({ op: 'set', path: 'people/u' + i, data: { name: '測' + i } })), { op: 'set', path: 'prizes/a', data: { name: '普獎', qty: 30, order: 1 } }, { op: 'set', path: 'prizes/b', data: { name: '三獎', qty: 3, order: 2 } }] });
+  const ra = X('adm_draw', { p_prize: 'a', p_n: 30, p_req: 'round-a-0001' }), rb = X('adm_draw', { p_prize: 'b', p_n: 3, p_req: 'round-b-0001' });
+  const drawsNow = () => X('adm_list', {}).docs.filter(d => d.col === 'draws').map(d => d.data);
+  const u = X('adm_undo_batch', { p_batch: rb.batch });
+  const after = drawsNow();
+  ok('undo takes back the whole round of 3 in one call', u.ok && u.n === 3 && after.filter(d => d.batch === rb.batch && d.status === 'void').length === 3 && after.filter(d => d.batch === ra.batch && d.status === 'won').length === 30);
+  ok('undone records stay in the sheet marked void', g3.state.sheets['中獎紀錄'].d.length === 34 && g3.state.sheets['中獎紀錄'].d.filter(r => r.includes('已作廢')).length === 3);
+  ok('after undo the stage is back to waiting on that prize', (() => { const s = JSON.parse(g3.state.props.stage); return s.phase === 'idle' && s.prizeId === 'b' && !s.batch; })());
+  ok('pressing undo again for the same round changes nothing', X('adm_undo_batch', { p_batch: rb.batch }).n === 0 && g3.state.sheets['中獎紀錄'].d.length === 34);
+  ok('the undone places can be drawn again', X('adm_draw', { p_prize: 'b', p_n: 3, p_req: 'round-b-0002' }).n === 3);
+  // a donation that was refilled, then 復歸
+  const one = drawsNow().find(d => d.prizeId === 'a' && d.status === 'won');
+  X('adm_write', { p_ops: [{ op: 'update', path: 'draws/' + one.id, data: { status: 'donated', donatedAt: Date.now() } }] });
+  X('adm_draw', { p_prize: 'a', p_n: 1, p_req: 'refill-a-0001' });
+  const rs = X('adm_reset_all', {});
+  const all = drawsNow();
+  ok('復歸 voids every live record and keeps them all', rs.ok && rs.n === 34 && all.length === 37 && all.every(d => d.status === 'void') && !all.some(d => d.refilledBy));
+  ok('復歸 keeps prizes and people', X('adm_list', {}).docs.filter(d => d.col === 'people').length === 40 && X('adm_list', {}).docs.filter(d => d.col === 'prizes').length === 2);
+  ok('after 復歸 every prize can be drawn in full again', X('adm_draw', { p_prize: 'a', p_n: 30, p_req: 'round-a-0002' }).n === 30);
+  ok('復歸 is refused without a staff login', g3.api('adm_reset_all', { p_token: 'nope' }).err === 'auth' && g3.api('adm_undo_batch', { p_token: 'nope', p_batch: 'x' }).err === 'auth');
+  // late update for rows deleted by a clear must not come back as blank rows
+  const ids = drawsNow().map(d => d.id);
+  X('adm_write', { p_ops: ids.map(id => ({ op: 'delete', path: 'draws/' + id })) });
+  const late = X('adm_write', { p_ops: ids.slice(0, 5).map(id => ({ op: 'update', path: 'draws/' + id, data: { status: 'void', voidAt: Date.now() } })) });
+  ok('an undo that arrives after a clear adds no blank rows', late.ok && drawsNow().length === 0 && g3.state.sheets['中獎紀錄'].d.length === 1);
+  X('adm_write', { p_ops: [{ op: 'update', path: 'people/gone', data: { checkedIn: true } }, { op: 'update', path: 'prizes/gone', data: { qty: 2 } }] });
+  ok('updates for missing people or prizes add nothing either', X('adm_list', {}).docs.filter(d => d.col === 'people').length === 40 && X('adm_list', {}).docs.filter(d => d.col === 'prizes').length === 2);
+}
+
 res.forEach(r => console.log(r[0] + '  ' + r[1] + (r[0] === 'FAIL' ? '  ' + r[2] : '')));
 console.log(res.filter(r => r[0] === 'PASS').length + '/' + res.length + ' passed');

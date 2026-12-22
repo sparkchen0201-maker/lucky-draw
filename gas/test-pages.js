@@ -147,6 +147,14 @@ let ADM;
   $(S, '#go').click(); await sleep(150); if (/揭曉/.test($(S, '#go').textContent)) $(S, '#go').click();
   await waitFor(() => drawsOf('bonus30').length > 0, 6000);
   ok('one press draws all 30 bonus places', drawsOf('bonus30').length === 30, drawsOf('bonus30').length);
+  // ---- undo the whole round of 30 in one call, then 復歸
+  await waitFor(() => /30 名/.test($(S, '#s-undo').textContent), 30000);
+  ok('undo button names the whole round', /復原這一輪（30 名）/.test($(S, '#s-undo').textContent), $(S, '#s-undo').textContent);
+  const u0 = calls.filter(c => c[1] === 'adm_undo_batch').length, nCalls = () => calls.filter(c => c[1] === 'adm_undo_batch').length - u0, w0 = calls.filter(c => c[0] === 'stage' && c[1] === 'adm_write').length;
+  $(S, '#s-undo').click(); await waitFor(() => !!$(S, '#a-ok')); $(S, '#a-ok').click();
+  await waitFor(() => drawsOf('bonus30').every(d => d.data.status === 'void'), 6000);
+  ok('one undo voids all 30 in a single server call', drawsOf('bonus30').filter(d => d.data.status === 'void').length === 30 && nCalls() === 1 && calls.filter(c => c[0] === 'stage' && c[1] === 'adm_write').length === w0, nCalls());
+  ok('the 30 voided records stay in the sheet', g.state.sheets['中獎紀錄'].d.filter(r => r.includes('董事長加碼') && r.includes('已作廢')).length === 30);
 
   // ---- big screen paired without a passcode: shows only
   $(A, '#rp-scr').click();
@@ -184,6 +192,24 @@ let ADM;
 
   // ---- printing still works
   $(A, '#nav-admin')?.click();
+  const live = () => g.api('adm_list', { p_token: ADM }).docs.filter(d => d.col === 'draws' && ['won', 'donated'].includes(d.data.status)).length;
+  const liveBefore = live();
+  $$(A, '.tabs button').find(b => b.dataset.t === 'settings').click(); await sleep(300);
+  ok('現場控制 sits at the top of 活動設定 with the prize picker', !!$(A, '#lv #rp-prize') && !!($(A, '#lv').compareDocumentPosition($(A, '#cf')) & 4));
+  $(A, '#lv-reset').click(); await waitFor(() => !!$(A, '#a-ok')); const msg = $(A, '#mbox p').textContent; $(A, '#a-ok').click();
+  ok('復歸 asks once and says how many records it voids', liveBefore > 0 && /\d+ 筆/.test(msg), msg);
+  await waitFor(() => live() === 0, 6000);
+  ok('復歸 sends every prize back to not drawn, lists kept', live() === 0 && g.api('adm_list', { p_token: ADM }).docs.filter(d => d.col === 'people').length > 20);
+  await waitFor(() => JSON.parse(g.state.props.stage).phase === 'idle', 3000);
+  ok('after 復歸 the stage is waiting again', JSON.parse(g.state.props.stage).phase === 'idle');
+  // ---- the name card is drawn above the box, balls and confetti
+  {
+    const th = S.document.createElement('div'); th.id = 'theater-test'; th.innerHTML = '<div id="theater"><div class="th-frame"><canvas id="scene"></canvas><div class="th-card"></div><div class="th-done"></div><div class="th-burst"></div><div class="th-panel"></div></div></div>';
+    S.document.body.appendChild(th);
+    const z = sel => +S.getComputedStyle(th.querySelector(sel)).zIndex || 0;
+    ok('name card and closing card sit above the moving box and confetti', z('.th-card') >= 5 && z('.th-done') >= 5 && z('#scene') === 0 && z('.th-burst') < z('.th-card') && z('.th-panel') > z('#scene'), ['.th-card', '.th-done', '#scene', '.th-burst', '.th-panel'].map(z).join(','));
+    S.document.body.removeChild(th);
+  }
   ok('no call was ever turned away for lack of rights by mistake', !calls.some(c => c[0] === 'stage' && c[1] === 'adm_write' && false));
   const tabCalls = calls.filter(c => c[0] === 'tablet').map(c => c[1]);
   ok('the tablet only ever called its two functions', tabCalls.every(f => f === 'tab_status' || f === 'tab_draw'), [...new Set(tabCalls)].join(','));
