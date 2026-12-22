@@ -90,6 +90,7 @@ fieldset.panel{background:var(--mist);border-color:var(--line)}
 .grp{margin:0 0 26px}
 .grp h3{font-size:18px;margin:0 0 8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
 tr.void td{text-decoration:line-through;color:var(--slate)}
+td .row{flex-wrap:nowrap;gap:6px}
 .panel.rc{margin-bottom:24px;background:var(--mist);border-color:var(--mist)}.panel.rc h3{font-size:18px;margin-bottom:4px}.panel.rc .row{align-items:end}.panel.rc label{flex:1 1 200px}
 /* ---------- stage ---------- */
 #stage{position:relative;height:100vh;background:var(--paper);color:var(--ink);display:grid;grid-template-columns:clamp(280px,21vw,420px) minmax(0,1fr);overflow:hidden;isolation:isolate}
@@ -132,7 +133,11 @@ tr.void td{text-decoration:line-through;color:var(--slate)}
 #pz-sub .cv .u{font-size:.42em;font-weight:500;color:var(--slate);margin:0 .2em}
 #pz-sub .cv .of{color:var(--slate);font-weight:500}
 /* waiting: the prize itself is the hero */
-#stage.idle #pz-name{font-size:clamp(40px,6.6vw,128px);margin-top:auto}
+#stage.idle .mrow{margin-bottom:auto}
+#stage.idle .sbody::after{content:"";margin-top:auto}
+#stage.idle #pz-name{font-size:clamp(40px,6.6vw,128px)}
+#pz-name.long{font-size:clamp(28px,3.6vw,68px)}
+#stage.idle #pz-name.long{font-size:clamp(32px,4.6vw,88px)}
 #stage.idle #pz-gift{font-size:clamp(20px,2.7vw,52px)}
 #stage.idle #pz-sub{margin-top:2.4vw}
 #stage.idle #pz-sub .cv{font-size:clamp(30px,3.8vw,72px)}
@@ -171,9 +176,9 @@ tr.void td{text-decoration:line-through;color:var(--slate)}
 #slots.num .slot:has(.give){padding:0}
 /* single winner */
 .big1 #slots{grid-template-columns:1fr;grid-auto-rows:auto;align-content:end}
-.big1 .slot{border-top:1px solid var(--line);border-inline-start:.42vw solid var(--signal);padding:1.6vw 2.3vw;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:2vw;align-items:end;container-type:normal}
+.big1 .slot{border-top:1px solid var(--line);border-inline-start:.42vw solid var(--signal);padding:1.6vw 2.3vw;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:2vw;align-items:end}
 .big1 .slot::before{content:"得獎者";grid-column:1;font-size:clamp(13px,1.05vw,20px);color:var(--slate)}
-.big1 .slot .n{grid-column:1;grid-row:2;font-size:clamp(64px,8.6vw,170px);line-height:1.04;margin:0}
+.big1 .slot .n{grid-column:1;grid-row:2;font-size:min(8.6vw,calc(72cqi / var(--k,3)));line-height:1.04;margin:0}
 .big1 .slot .d{grid-column:2;grid-row:1/span 2;flex-direction:column;align-items:flex-end;gap:.4vw;font-size:clamp(18px,1.9vw,36px);font-weight:700;color:var(--ink);margin:0;padding-bottom:.6vw}
 .big1 .slot .st{grid-column:1;grid-row:1;justify-self:end}
 .big1 .slot .give{position:absolute;bottom:.8vw;inset-inline-end:.8vw}
@@ -195,7 +200,7 @@ tr.void td{text-decoration:line-through;color:var(--slate)}
 #np-grid i{font-style:normal;height:max(22px,2vw);display:flex;align-items:center;justify-content:center;border:1px solid var(--line);background:var(--paper);font-size:clamp(11px,1.1vw,22px);font-weight:600;color:var(--ink)}
 #np-grid i.x{background:var(--mist);border-color:var(--mist);color:var(--old);font-weight:500}
 #np-grid i.now{background:var(--signal);border-color:var(--signal);color:#fff;font-weight:700}
-#stage.nm #pz-name{font-size:clamp(28px,3.6vw,68px);margin-top:.8vw}
+#stage.nm #pz-name,#stage.nm #pz-name.long{font-size:clamp(28px,3.6vw,68px);margin-top:.8vw}
 #stage.nm #pz-gift{font-size:clamp(16px,1.7vw,32px);margin-top:.3vw}
 #stage.nm #pz-sub{margin-top:1vw}
 #stage.nm #pz-sub .cv{font-size:clamp(22px,2.4vw,46px)}
@@ -645,7 +650,7 @@ function rStage(){
   rPool();
   if(rolling)return;
   if(!p){$('#pz-name').textContent='請先在後台新增獎項';$('#pz-gift').textContent='';$('#pz-tag').innerHTML='';$('#pz-sub').innerHTML='';$('#slots').innerHTML='';$('#prev').textContent='';$('#stage').classList.add('idle');return}
-  $('#pz-name').textContent=p.theme||p.name;
+  $('#pz-name').textContent=p.theme||p.name;$('#pz-name').classList.toggle('long',[...(p.theme||p.name)].length>14);
   $('#pz-gift').textContent=p.theme?p.name:'';
   $('#pz-tag').innerHTML=[p.type==='bonus'?'加碼獎':'',p.sponsor].filter(Boolean).map(t=>`<span>${esc(t)}</span>`).join('')+(p.type==='bonus'||p.keepWinners||(p.depts||[]).length?`<span class="q">${esc(rosterText(p))}</span>`:'');
   $('#pz-sub').innerHTML=(money(p.amount)?`<div class="cell"><span class="cl">獎項價值</span> <span class="cv n">${money(p.amount)}</span></div>`:'')+
