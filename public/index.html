@@ -80,6 +80,7 @@ fieldset{border:1px solid var(--line);border-radius:10px}
 .grp{margin:0 0 22px}
 .grp h3{font-size:18px;margin:0 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 tr.void td{text-decoration:line-through;color:var(--mute)}
+.panel.rc{margin-bottom:22px}.panel.rc h3{font-size:18px;margin-bottom:4px}.panel.rc .row{align-items:end}.panel.rc label{flex:1 1 200px}
 /* stage */
 #stage{position:relative;min-height:100vh;background:radial-gradient(1000px 520px at 50% 42%,rgba(34,211,238,.06),transparent 70%),#08090d;color:#fff;display:flex;flex-direction:column;overflow:hidden;isolation:isolate}
 #stage .head{display:flex;align-items:center;gap:14px;padding:22px 32px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
@@ -234,13 +235,14 @@ tr.void td{text-decoration:line-through;color:var(--mute)}
             <label>姓名<input name="name" required></label>
             <label>部門<input name="dept" list="dl-depts"></label>
             <label>桌號<input name="table"></label>
+            <label>人員類型<input name="kind" list="dl-kinds" placeholder="正職、兼職"></label>
           </div>
           <div class="row"><button type="submit">儲存人員</button><button type="button" class="ghost" id="ef-reset">清空</button></div>
         </form>
-        <datalist id="dl-depts"></datalist>
+        <datalist id="dl-depts"></datalist><datalist id="dl-kinds"></datalist>
         <details open style="margin-top:14px"><summary>批次匯入（貼上或 CSV）</summary>
-          <p class="small muted">欄位順序：員工編號,姓名,部門,桌號。可直接從 Excel 複製貼上，第一行是標題也沒關係。只有一欄時當作姓名。</p>
-          <textarea id="bulk-people" placeholder="A001,王小明,資訊部,1&#10;A002,陳美玲,行銷部,2"></textarea>
+          <p class="small muted">欄位順序：員工編號,姓名,部門,桌號,人員類型（正職、兼職，可不填）。可直接從 Excel 複製貼上，第一行是標題也沒關係。只有一欄時當作姓名。</p>
+          <textarea id="bulk-people" placeholder="A001,王小明,資訊部,1,正職&#10;A002,陳美玲,行銷部,2,兼職"></textarea>
           <div class="row" style="margin-top:8px"><button class="gold" id="bulk-people-go">匯入人員</button><label class="ghost" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--ink)"><input type="file" id="csv" accept=".csv,.txt" style="width:auto;min-height:0;border:0;padding:0">讀取 CSV 檔</label></div>
           <p class="small muted" id="bulk-msg"></p>
         </details>
@@ -251,6 +253,16 @@ tr.void td{text-decoration:line-through;color:var(--mute)}
   <section data-p="results" hidden>
     <div class="sec-h"><h2>中獎名單</h2>
       <div class="row"><button class="ghost sm" data-print="results">下載列印版</button><button class="ghost sm" data-csv="results">下載 CSV</button><button class="ghost sm" data-copy="results">複製到 Excel</button></div></div>
+    <div class="panel rc">
+      <h3>領獎回條</h3>
+      <p class="small muted">每位得主一張，一頁三張，沿虛線剪開。只印目前有效的得主：捐出後重抽的印新得主，作廢的不印，加碼獎也會印。</p>
+      <div class="row">
+        <label>獎項<select id="rc-prize"></select></label>
+        <label>人員類型<select id="rc-kind"></select></label>
+        <button id="rc-go">列印領獎回條</button>
+        <span class="small muted" id="rc-n"></span>
+      </div>
+    </div>
     <div id="results"></div>
   </section>
 
@@ -386,19 +398,20 @@ function rAdmin(){
   const chk=ppl.filter(x=>x.checkedIn).length,slots=S.prizes.reduce((a,p)=>a+(+p.qty||0),0);
   $('#kpis').innerHTML=[['人員',ppl.length],['已報到',chk],['獎項名額',slots],['已抽出',act.length],['捐出重抽',S.draws.filter(d=>d.status==='donated').length]].map(([k,v])=>`<div class="kpi"><span class="small muted">${k}</span><b>${v}</b></div>`).join('');
   const ds=deptList();
-  $('#dl-depts').innerHTML=ds.map(d=>`<option value="${esc(d)}">`).join('');
+  $('#dl-depts').innerHTML=ds.map(d=>`<option value="${esc(d)}">`).join('');$('#dl-kinds').innerHTML=kindList(true).map(d=>`<option value="${esc(d)}">`).join('');
   $$('[data-depts]').forEach(box=>{const on=new Set($$('input',box).filter(i=>i.checked).map(i=>i.value));if(box.dataset.sel){JSON.parse(box.dataset.sel).forEach(v=>on.add(v));delete box.dataset.sel}box.innerHTML=ds.length?ds.map(d=>`<label class="chk"><input type="checkbox" value="${esc(d)}" ${on.has(d)?'checked':''}>${esc(d)}</label>`).join(''):'<span class="small muted">匯入人員後會出現部門</span>'});
   if(tab==='prizes')$('#tb-prizes tbody').innerHTML=S.prizes.length?S.prizes.map(p=>`<tr><td>${esc(p.order??'')}</td><td><b>${esc(p.name)}</b>${p.sponsor?`<div class="small muted">${esc(p.sponsor)}</div>`:''}</td><td>${p.type==='bonus'?'<span class="pill b">加碼</span>':'<span class="pill">一般</span>'}</td><td>${money(p.amount)}</td><td>${esc(p.qty)}</td><td>${won(p.id)} / <b>${left(p)}</b></td><td class="small">${esc(rosterText(p))}<div class="muted">可抽 ${pool(p).length} 人</div></td><td><div class="row"><button class="ghost sm" data-ep="${p.id}">編輯</button><button class="ghost sm" data-dp="${p.id}">刪除</button></div></td></tr>`).join(''):'<tr><td colspan="8" class="muted">還沒有獎項。用右邊表單新增，或到「活動設定」載入示範資料。</td></tr>';
   if(tab==='people'){
     const q=$('#q').value.trim().toLowerCase(),f=$('#qf').value,wins=new Map();act.forEach(d=>{wins.set(d.personId,[...(wins.get(d.personId)||[]),d.prizeName])});
-    let rows=ppl.filter(x=>(!q||[x.empNo,x.name,x.dept,x.table].join(' ').toLowerCase().includes(q))&&(!f||(f==='in'&&x.checkedIn)||(f==='out'&&!x.checkedIn)||(f==='won'&&wins.has(x.id))||(f==='off'&&x.eligible===false)));
+    let rows=ppl.filter(x=>(!q||[x.empNo,x.name,x.dept,x.table,x.kind].join(' ').toLowerCase().includes(q))&&(!f||(f==='in'&&x.checkedIn)||(f==='out'&&!x.checkedIn)||(f==='won'&&wins.has(x.id))||(f==='off'&&x.eligible===false)));
     const n=rows.length;rows=rows.slice(0,300);
-    $('#tb-people tbody').innerHTML=rows.length?rows.map(x=>`<tr><td>${esc(x.empNo)}</td><td><b>${esc(x.name)}</b></td><td>${esc(x.dept)}</td><td>${esc(x.table)}</td><td><button class="sm ${x.checkedIn?'':'ghost'}" data-ci="${x.id}">${x.checkedIn?'已報到':'未報到'}</button></td><td><button class="sm ghost" data-el="${x.id}">${x.eligible===false?'不參加':'參加'}</button></td><td class="small">${esc((wins.get(x.id)||[]).join('、'))}</td><td><div class="row"><button class="ghost sm" data-ee="${x.id}">編輯</button><button class="ghost sm" data-de="${x.id}">刪除</button></div></td></tr>`).join(''):'<tr><td colspan="8" class="muted">沒有符合的人員。</td></tr>';
+    $('#tb-people tbody').innerHTML=rows.length?rows.map(x=>`<tr><td>${esc(x.empNo)}</td><td><b>${esc(x.name)}</b></td><td>${esc(x.dept)}${x.kind?`<div class="small muted">${esc(x.kind)}</div>`:''}</td><td>${esc(x.table)}</td><td><button class="sm ${x.checkedIn?'':'ghost'}" data-ci="${x.id}">${x.checkedIn?'已報到':'未報到'}</button></td><td><button class="sm ghost" data-el="${x.id}">${x.eligible===false?'不參加':'參加'}</button></td><td class="small">${esc((wins.get(x.id)||[]).join('、'))}</td><td><div class="row"><button class="ghost sm" data-ee="${x.id}">編輯</button><button class="ghost sm" data-de="${x.id}">刪除</button></div></td></tr>`).join(''):'<tr><td colspan="8" class="muted">沒有符合的人員。</td></tr>';
     $('#people-more').textContent=n>300?`共 ${n} 人，畫面先顯示前 300 人，請用搜尋縮小範圍。`:`共 ${n} 人`;
   }
   if(tab==='results'){
     const g=S.prizes.map(p=>{const ds=S.draws.filter(d=>d.prizeId===p.id).sort((a,b)=>a.at-b.at);return `<div class="grp"><h3>${esc(p.name)} ${p.type==='bonus'?'<span class="pill b">加碼</span>':''}<span class="small muted">${money(p.amount)}・${won(p.id)}/${esc(p.qty)}</span></h3>${ds.length?`<div class="scroll"><table class="stack"><thead><tr><th>時間</th><th>得主</th><th>部門</th><th>桌號</th><th>狀態</th><th></th></tr></thead><tbody>${ds.map(d=>{const x=P(d.personId)||{};return `<tr class="${d.status==='void'?'void':''}"><td>${tm(d.at)}</td><td><b>${esc(d.personName)}</b> <span class="small muted">${esc(x.empNo||'')}</span></td><td>${esc(d.dept)}</td><td>${esc(x.table||'')}</td><td>${d.status==='won'?'<span class="pill ok">得獎</span>':d.status==='donated'?'<span class="pill b">已捐出</span>':'<span class="pill no">已作廢</span>'}</td><td>${d.status==='won'?`<div class="row"><button class="sm" data-give="${d.id}">捐出重抽</button><button class="ghost sm" data-void="${d.id}">作廢</button></div>`:''}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="small muted">尚未抽出</p>'}</div>`}).join('');
     $('#results').innerHTML=g||'<p class="muted">還沒有獎項。</p>';
+    rcFill();
   }
   if(tab==='donations'){
     const ds=S.draws.filter(d=>d.status==='donated').sort((a,b)=>a.donatedAt-b.donatedAt);
@@ -406,6 +419,7 @@ function rAdmin(){
   }
   if(tab==='settings'&&!$('#cf').contains(document.activeElement)){const f=$('#cf');f.elements.title.value=S.cfg.title||'';f.elements.sub.value=S.cfg.sub||'';f.elements.shareUrl.value=S.cfg.shareUrl||'';f.elements.checkedInOnly.checked=!!S.cfg.checkedInOnly;f.elements.donorRedraw.checked=!!S.cfg.donorRedraw}
 }
+$('#rc-go').onclick=()=>printReceipts().catch(fail);$('#rc-prize').onchange=$('#rc-kind').onchange=()=>rcFill();
 $$('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));$$('[data-p]').forEach(s=>s.hidden=s.dataset.p!==tab);render()});
 $('#q').oninput=render;$('#qf').onchange=render;
 
@@ -418,10 +432,10 @@ $('#pf').onsubmit=async e=>{e.preventDefault();const f=e.target,id=f.elements.id
 $('#bulk-prizes-go').onclick=async()=>{const lines=$('#bulk-prizes').value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);if(!lines.length)return;let o=S.prizes.length;
   const jobs=lines.map(l=>{const c=l.split(/[,\t，]/).map(s=>s.trim());return()=>put('prizes/'+uid(),{name:c[0],qty:Math.max(1,+c[1]||1),amount:c[2]?+c[2].replace(/[^\d.]/g,''):null,sponsor:c[3]||'',type:'normal',keepWinners:false,depts:[],order:++o,createdAt:Date.now()+o})});
   try{await many(jobs);$('#bulk-prizes').value='';toast(`已匯入 ${jobs.length} 個獎項`)}catch(x){fail(x)}};
-function efFill(x){const f=$('#ef');f.elements.id.value=x?.id||'';f.elements.empNo.value=x?.empNo||'';f.elements.name.value=x?.name||'';f.elements.dept.value=x?.dept||'';f.elements.table.value=x?.table||'';$('#ef-h').textContent=x?'編輯人員':'新增人員'}
+function efFill(x){const f=$('#ef');f.elements.id.value=x?.id||'';f.elements.empNo.value=x?.empNo||'';f.elements.name.value=x?.name||'';f.elements.dept.value=x?.dept||'';f.elements.table.value=x?.table||'';f.elements.kind.value=x?.kind||'';$('#ef-h').textContent=x?'編輯人員':'新增人員'}
 $('#ef-reset').onclick=()=>efFill(null);
-$('#ef').onsubmit=async e=>{e.preventDefault();const f=e.target,id=f.elements.id.value||uid(),old=P(id)||{};const d={...old,empNo:f.elements.empNo.value.trim(),name:f.elements.name.value.trim(),dept:f.elements.dept.value.trim(),table:f.elements.table.value.trim()};delete d.id;if(d.eligible===undefined)d.eligible=true;d.checkedIn=!!d.checkedIn;if(!d.name)return;try{await put('people/'+id,d);toast('已儲存：'+d.name);efFill(null)}catch(x){fail(x)}};
-function parsePeople(txt){const rows=txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(/\t|,|，/).map(s=>s.trim().replace(/^"|"$/g,'')));if(rows.length&&/姓名|name/i.test(rows[0].join('')))rows.shift();return rows.map(c=>c.length===1?{empNo:'',name:c[0],dept:'',table:''}:{empNo:c[0]||'',name:c[1]||'',dept:c[2]||'',table:c[3]||''}).filter(x=>x.name)}
+$('#ef').onsubmit=async e=>{e.preventDefault();const f=e.target,id=f.elements.id.value||uid(),old=P(id)||{};const d={...old,empNo:f.elements.empNo.value.trim(),name:f.elements.name.value.trim(),dept:f.elements.dept.value.trim(),table:f.elements.table.value.trim(),kind:f.elements.kind.value.trim()};delete d.id;if(d.eligible===undefined)d.eligible=true;d.checkedIn=!!d.checkedIn;if(!d.name)return;try{await put('people/'+id,d);toast('已儲存：'+d.name);efFill(null)}catch(x){fail(x)}};
+function parsePeople(txt){const rows=txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(/\t|,|，/).map(s=>s.trim().replace(/^"|"$/g,'')));if(rows.length&&/姓名|name/i.test(rows[0].join('')))rows.shift();return rows.map(c=>c.length===1?{empNo:'',name:c[0],dept:'',table:'',kind:''}:{empNo:c[0]||'',name:c[1]||'',dept:c[2]||'',table:c[3]||'',kind:c[4]||''}).filter(x=>x.name)}
 async function importPeople(list){const seen=new Set(S.people.map(x=>(x.empNo||'')+'|'+x.name));const add=list.filter(x=>!seen.has(x.empNo+'|'+x.name));const skip=list.length-add.length;if(!add.length){$('#bulk-msg').textContent=`沒有新的人員（${skip} 筆已存在）`;return}
   $('#bulk-people-go').disabled=true;try{await many(add.map(x=>()=>put('people/'+uid(),{...x,eligible:true,checkedIn:false})),(d,t)=>$('#bulk-msg').textContent=`匯入中 ${d}/${t}…`);$('#bulk-msg').textContent=`已匯入 ${add.length} 人${skip?`，略過重複 ${skip} 人`:''}`;$('#bulk-people').value=''}catch(x){fail(x)}finally{$('#bulk-people-go').disabled=false}}
 $('#bulk-people-go').onclick=()=>importPeople(parsePeople($('#bulk-people').value));
@@ -446,7 +460,7 @@ $('#clr-draws').onclick=async()=>{if(!await ask(`清除全部 ${S.draws.length} 
 $('#clr-all').onclick=async()=>{if(!await ask('清空全部獎項、人員與中獎紀錄？這無法復原。','全部清空'))return;try{await many([...S.draws.map(d=>()=>del('draws/'+d.id)),...S.people.map(d=>()=>del('people/'+d.id)),...S.prizes.map(d=>()=>del('prizes/'+d.id))]);await put('meta/stage',{phase:'idle',prizeId:null,at:Date.now()});toast('已清空')}catch(x){fail(x)}};
 $('#demo').onclick=async()=>{if((S.people.length||S.prizes.length)&&!await ask('已經有資料了，還要再加入示範資料嗎？','加入'))return;
   const sur='王陳林李張黃吳劉蔡楊許鄭謝郭洪曾邱廖賴周'.split(''),giv='小明 美玲 志豪 雅婷 家豪 怡君 冠廷 佳穎 俊傑 淑芬 建宏 欣怡 宗翰 詩涵 承恩 曉雯 品妤 柏宇 心怡 子軒'.split(' '),dep=['資訊部','行銷部','營運部','財務部','人資部','新社園區','尖石園區'];
-  const ppl=Array.from({length:48},(_,i)=>({empNo:'T'+String(i+1).padStart(3,'0'),name:'（示範）'+sur[i%20]+giv[(i*7)%20],dept:dep[i%7],table:String(1+(i%8)),eligible:true,checkedIn:false}));
+  const ppl=Array.from({length:48},(_,i)=>({empNo:'T'+String(i+1).padStart(3,'0'),name:'（示範）'+sur[i%20]+giv[(i*7)%20],dept:dep[i%7],table:String(1+(i%8)),kind:i%4===3?'兼職':'正職',eligible:true,checkedIn:false}));
   const pz=[['頭獎 現金',1,30000],['二獎 Switch 2',2,12000],['三獎 iPad',3,10000],['四獎 禮券',5,3000],['普獎 禮券',10,1000]];
   try{await many([...pz.map((p,i)=>()=>put('prizes/'+uid(),{name:p[0],qty:p[1],amount:p[2],sponsor:'',type:'normal',keepWinners:false,depts:[],order:pz.length-i,createdAt:Date.now()+i})),...ppl.map(x=>()=>put('people/'+uid(),x))],(d,t)=>toast(`載入中 ${d}/${t}`,1500));toast('示範資料已載入')}catch(x){fail(x)}};
 
@@ -554,7 +568,7 @@ async function mLogin(){const q=$('#m-q').value.trim(),e=$('#m-e').value.trim(),
 /* ---------- export / print ---------- */
 function table(kind){
   if(kind==='prizes')return{t:'獎項名單',h:['順序','獎項','類型','金額','名額','已抽','剩餘','提供者','抽獎名冊'],r:S.prizes.map(p=>[p.order??'',p.name,p.type==='bonus'?'加碼':'一般',p.amount??'',p.qty,won(p.id),left(p),p.sponsor||'',rosterText(p)])};
-  if(kind==='people'){const w=new Map();active().forEach(d=>w.set(d.personId,[...(w.get(d.personId)||[]),d.prizeName]));return{t:'人員名單',h:['員工編號','姓名','部門','桌號','報到','參加抽獎','中獎'],r:S.people.map(x=>[x.empNo||'',x.name,x.dept||'',x.table||'',x.checkedIn?'已報到':'',x.eligible===false?'不參加':'參加',(w.get(x.id)||[]).join('、')])}}
+  if(kind==='people'){const w=new Map();active().forEach(d=>w.set(d.personId,[...(w.get(d.personId)||[]),d.prizeName]));return{t:'人員名單',h:['員工編號','姓名','部門','人員類型','桌號','報到','參加抽獎','中獎'],r:S.people.map(x=>[x.empNo||'',x.name,x.dept||'',x.kind||'',x.table||'',x.checkedIn?'已報到':'',x.eligible===false?'不參加':'參加',(w.get(x.id)||[]).join('、')])}}
   if(kind==='signin')return{t:'簽到表',h:['員工編號','姓名','部門','桌號','簽名'],r:[...S.people].sort((a,b)=>(a.dept||'').localeCompare(b.dept||'','zh-Hant')||(a.empNo||'').localeCompare(b.empNo||'')).map(x=>[x.empNo||'',x.name,x.dept||'',x.table||'',''])};
   if(kind==='results'){const r=[];S.prizes.forEach(p=>active().filter(d=>d.prizeId===p.id).sort((a,b)=>a.at-b.at).forEach(d=>{const x=P(d.personId)||{};r.push([p.name,p.amount??'',d.personName,x.empNo||d.empNo||'',d.dept,x.table||'',tm(d.at),''])}));return{t:'中獎名單',h:['獎項','金額','得主','員工編號','部門','桌號','抽出時間','領獎簽名'],r}}
   if(kind==='donations')return{t:'捐獎紀錄',h:['捐出時間','捐出人','部門','獎項','金額','重抽得主'],r:S.draws.filter(d=>d.status==='donated').sort((a,b)=>a.donatedAt-b.donatedAt).map(d=>[tm(d.donatedAt),d.personName,d.dept,d.prizeName,d.amount??'',d.refilledName||'待重抽'])};
@@ -563,6 +577,19 @@ async function save(name,data){try{const type=name.endsWith('.csv')?'text/csv;ch
 async function exportPrint(kind){const w=window.open('','_blank');const T=table(kind),title=(S.cfg.title||'尾牙春酒抽獎')+'｜'+T.t;
   const html=`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4;margin:14mm}body{font:12pt/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#000;margin:0}h1{font-size:18pt;margin:0 0 4pt}p{margin:0 0 10pt;color:#444}table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:5pt 6pt;text-align:left}th{background:#eee}thead{display:table-header-group}tr{page-break-inside:avoid}${kind==='signin'||kind==='results'?'td:last-child{width:32%}':''}.bar{margin:10pt 0}@media print{.bar{display:none}}</style></head><body><div class="bar"><button onclick="print()">列印</button></div><h1>${esc(title)}</h1><p>列印日期 ${today()}・共 ${T.r.length} 筆</p><table><thead><tr>${T.h.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${T.r.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table><script>setTimeout(()=>print(),400)<\/script></body></html>`;
   if(w&&w.document){w.document.open();w.document.write(html);w.document.close()}else await save(`${T.t}-${today()}.html`,html)}
+function kindList(base){const s=new Set(base?['正職','兼職']:[]);S.people.forEach(x=>{if(x.kind)s.add(x.kind)});return [...s]}
+function rcRows(){const pz=$('#rc-prize')?.value||'',k=$('#rc-kind')?.value||'',out=[];
+  S.prizes.forEach(p=>{if(pz&&p.id!==pz)return;active().filter(d=>d.prizeId===p.id).sort((a,b)=>a.at-b.at).forEach(d=>{const x=P(d.personId)||{};const kd=x.kind||'';if(k==='__none'?kd:(k&&kd!==k))return;out.push({p,d,x,kd})})});return out}
+function rcFill(){const a=$('#rc-prize'),b=$('#rc-kind');if(!a||!b)return;const va=a.value,vb=b.value;
+  a.innerHTML='<option value="">全部獎項</option>'+S.prizes.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}${p.type==='bonus'?'（加碼）':''}</option>`).join('');
+  const ks=kindList(false),none=S.people.some(x=>!x.kind);
+  b.innerHTML='<option value="">全部人員</option>'+ks.map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join('')+(none&&ks.length?'<option value="__none">未填類型</option>':'');
+  if([...a.options].some(o=>o.value===va))a.value=va;if([...b.options].some(o=>o.value===vb))b.value=vb;
+  const n=rcRows().length;$('#rc-n').textContent=`符合 ${n} 張`;$('#rc-go').disabled=!n}
+async function printReceipts(){const rows=rcRows();if(!rows.length)return toast('沒有符合的得主');const ev=S.cfg.title||'尾牙春酒抽獎',title=ev+'｜領獎回條';
+  const one=({p,d,x,kd})=>`<section class="rc"><header><b>${esc(ev)}</b><span>領獎回條</span></header><div class="prize">${esc(p.name)}${p.type==='bonus'?'<i>加碼獎</i>':''}</div><div class="amt">${p.amount||p.amount===0?'獎金 / 價值　'+esc(money(p.amount)):'&nbsp;'}${p.sponsor?'<span>提供：'+esc(p.sponsor)+'</span>':''}</div><table><tr><th>得獎人</th><td class="nm">${esc(d.personName)}</td><th>員工編號</th><td>${esc(x.empNo||d.empNo||'')}</td></tr><tr><th>部門</th><td>${esc(x.dept||d.dept||'')}</td><th>人員類型</th><td>${esc(kd)}</td></tr><tr><th>桌號</th><td>${esc(x.table||'')}</td><th>抽出時間</th><td>${esc(tm(d.at))}${S.draws.some(o=>o.refilledBy===d.id)?'（捐出後重抽）':''}</td></tr></table><footer><div>領獎人簽名<span></span></div><div>領獎日期<span></span></div><div>發放人<span></span></div></footer><small>編號 ${esc(String(d.id).slice(-6).toUpperCase())}</small></section>`;
+  const html=`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4;margin:10mm 12mm}*{box-sizing:border-box}body{font:11pt/1.4 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#000;margin:0;background:#fff}.bar{margin:10pt 0;display:flex;gap:10pt;align-items:center}@media print{.bar{display:none}}.rc{position:relative;height:89mm;padding:7mm 6mm 5mm;border-bottom:1px dashed #777;page-break-inside:avoid;display:flex;flex-direction:column}.rc:nth-of-type(3n){page-break-after:always;border-bottom:0}.rc:last-of-type{page-break-after:auto}header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #000;padding-bottom:2mm;font-size:12pt}header span{font-size:14pt;font-weight:700;letter-spacing:.3em}.prize{font-size:20pt;font-weight:700;margin:3mm 0 0}.prize i{font-style:normal;font-size:10pt;border:1px solid #000;padding:0 2mm;margin-left:3mm;vertical-align:middle}.amt{font-size:11pt;margin:1mm 0 3mm;display:flex;gap:8mm}table{width:100%;border-collapse:collapse}th,td{border:1px solid #555;padding:1.6mm 2.4mm;text-align:left;font-size:10.5pt}th{width:18mm;background:#f1f1f1;font-weight:500;white-space:nowrap}td.nm{font-size:13pt;font-weight:700}footer{margin-top:auto;display:flex;gap:6mm}footer div{flex:1;font-size:10pt;display:flex;align-items:flex-end;gap:2mm}footer span{flex:1;border-bottom:1px solid #000;height:9mm}small{position:absolute;right:6mm;top:2mm;font-size:8pt;color:#666}</style></head><body><div class="bar"><button onclick="print()">列印</button><span>共 ${rows.length} 張・一頁三張・沿虛線剪開</span></div>${rows.map(one).join('')}<script>setTimeout(()=>print(),400)<\/script></body></html>`;
+  const w=window.open('','_blank');if(w&&w.document){w.document.open();w.document.write(html);w.document.close()}else await save(`領獎回條-${today()}.html`,html)}
 async function exportCsv(kind){const T=table(kind),q=c=>{c=String(c??'');return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c};await save(`${T.t}-${today()}.csv`,'\ufeff'+[T.h,...T.r].map(r=>r.map(q).join(',')).join('\r\n'))}
 async function exportCopy(kind){const T=table(kind);try{await navigator.clipboard.writeText([T.h,...T.r].map(r=>r.map(c=>String(c??'').replace(/[\t\n]/g,' ')).join('\t')).join('\n'));toast('已複製，可直接貼到 Excel 或 Google 試算表')}catch(_){toast('瀏覽器不允許複製')}}
 
