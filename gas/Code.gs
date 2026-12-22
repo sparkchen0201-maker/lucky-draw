@@ -244,7 +244,7 @@ var API_ = {
   phone_checkin: function () { return { ok: false, err: 'off' }; },
   phone_status: function () { return { ok: false, err: 'off' }; },
   pub_cheer: function () { return { ok: false, err: 'off' }; },
-  pub_info: function () { var c = {}; try { c = db_().cfg; } catch (x) { } return { off: true, title: c.title || '', sub: c.sub || '', stage: { phase: 'idle', winners: [] } }; }
+  pub_info: function () { var c = {}; try { c = db_().cfg; } catch (x) { } return { off: true, lookup: !!c.lookupOn, title: c.title || '', sub: c.sub || '', stage: { phase: 'idle', winners: [] } }; }
 };
 
 /* ---------------- drawing ---------------- */

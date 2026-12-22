@@ -41,6 +41,8 @@ function open(params, role, hash, store, shared, sess) {
 }
 const $ = (w, s) => w.document.querySelector(s);
 const $$ = (w, s) => [...w.document.querySelectorAll(s)];
+// really on screen: the element and every parent are shown and not display:none
+const seen = (w, sel) => { let e = typeof sel === 'string' ? $(w, sel) : sel; if (!e) return false; for (; e && e.nodeType === 1; e = e.parentElement) { if (e.hidden || w.getComputedStyle(e).display === 'none' || w.getComputedStyle(e).visibility === 'hidden') return false; } return true; };
 async function waitFor(fn, ms = 4000) { const t = Date.now(); while (Date.now() - t < ms) { try { if (fn()) return true; } catch (_) { } await sleep(25); } return false; }
 const drawsOf = pid => g.api('adm_list', { p_token: ADM }).docs.filter(d => d.col === 'draws' && d.data.prizeId === pid);
 let ADM;
@@ -256,12 +258,15 @@ let ADM;
     const deskCalls = calls.filter(c => c[0] === 'desk').map(c => c[1]), hostCalls = calls.filter(c => c[0] === 'host').map(c => c[1]);
     ok('desk only ever called desk functions, host only host_status', deskCalls.every(f => /^desk_/.test(f)) && hostCalls.every(f => f === 'host_status'), [...new Set(deskCalls.concat(hostCalls))].join(','));
     // staff lookup
-    const Q = open({ v: 'q' }, 'staff'); await waitFor(() => !$(Q, '#q').hidden);
+    let Q = open({ v: 'q' }, 'staff'); await waitFor(() => seen(Q, '#lq-title'));
     const who = g.api('adm_list', { p_token: ADM }).docs.find(d => d.col === 'people' && d.data.name === names[2]).data;
     const look = async (n, e) => { const f = $(Q, '#lq-f'); f.elements.nm.value = n; f.elements.emp.value = e; f.dispatchEvent(new Q.Event('submit', { cancelable: true })); await waitFor(() => !/查詢中/.test($(Q, '#lq-out').textContent), 3000); return $(Q, '#lq-out').textContent; };
-    ok('staff lookup is off until switched on', /還沒開放/.test(await look(who.name, who.empNo || 'X')));
+    await waitFor(() => seen(Q, '#lq-off'), 4000);
+    ok('with lookup off the page says so at once and shows no form', seen(Q, '#lq-off') && !seen(Q, '#lq-f') && /還沒開放/.test($(Q, '#lq-off').textContent));
+
     $(A, '#lv-look').checked = true; $(A, '#lv-look').dispatchEvent(new A.Event('change')); await waitFor(() => !!$(A, '#a-ok')); $(A, '#a-ok').click();
     await waitFor(() => g.api('adm_list', { p_token: ADM }).docs.find(d => d.id === 'config').data.lookupOn === true, 4000);
+    Q.close(); Q = open({ v: 'q' }, 'staff'); await waitFor(() => seen(Q, '#lq-f'), 4000);
     const out = who.empNo ? await look(who.name, who.empNo) : '';
     ok('switched on, a person finds their own prize with name and staff number', !who.empNo || (out.includes('三獎') && !names.filter(n => n !== who.name).some(n => out.includes(n))), out);
     ok('a wrong staff number is refused', /對不起來/.test(await look(who.name, 'ZZZ999')));
@@ -271,6 +276,8 @@ let ADM;
 
     // ---- UTF-8 everywhere
     const html = g.ctx.doGet({ parameter: { v: 'q' } }).getContent();
+    { const doc = new JSDOM(html).window.document, ids = [...doc.querySelectorAll('[id]')].map(e => e.id), dup = ids.filter((x, i) => ids.indexOf(x) !== i);
+      ok('the page has no repeated ids', dup.length === 0, [...new Set(dup)].join(',')); }
     ok('utf-8: every page declares UTF-8 before anything else', /^<!DOCTYPE html>\s*<html[^>]*>\s*<head>\s*<meta charset="utf-8">/i.test(html));
     ok('utf-8: print windows declare UTF-8', D.__opened.every(h => /<meta charset="utf-8">/.test(h)));
     let blob = null; A.URL.createObjectURL = b => { blob = b; return 'blob:x'; };
@@ -311,15 +318,15 @@ let ADM;
     const mk = async (btn, v) => { const before = $(A, '#rp-link').textContent; $(A, btn).click(); await waitFor(() => $(A, '#rp-link').textContent !== before && new RegExp('v=' + v + '&k=[0-9a-f]{48}').test($(A, '#rp-link').textContent)); return /k=([0-9a-f]+)/.exec($(A, '#rp-link').textContent)[1]; };
     const kS = await mk('#rp-scr', 's'), kT = await mk('#rp-tab', 't'), kD1 = await mk('#rp-desk', 'd'), kD2 = await mk('#rp-desk', 'd'), kH = await mk('#rp-host', 'h');
     const LS = { 'lottery.adm': ADM };
-    const tabs = [['admin', { v: 'admin' }, '#admin'], ['stage', { v: 'stage' }, '#stage'], ['proj', { v: 's', k: kS }, '#stage'], ['tab', { v: 't', k: kT }, '#t'], ['desk1', { v: 'd', k: kD1 }, '#d'], ['desk2', { v: 'd', k: kD2 }, '#d'], ['host', { v: 'h', k: kH }, '#h'], ['look', { v: 'q' }, '#q']];
+    const tabs = [['admin', { v: 'admin' }, '#admin .tabs'], ['stage', { v: 'stage' }, '#ctrl'], ['proj', { v: 's', k: kS }, '#stage .smain'], ['tab', { v: 't', k: kT }, '#tb-go'], ['desk1', { v: 'd', k: kD1 }, '#dk-q'], ['desk2', { v: 'd', k: kD2 }, '#dk-q'], ['host', { v: 'h', k: kH }, '#hs-pz'], ['look', { v: 'q' }, '#lq-title']];
     const sess = {}; tabs.forEach(t => { sess[t[0]] = {}; });
     const role = n => (n === 'desk1' || n === 'desk2') ? 'desk' : n === 'proj' ? 'projector' : n;
     const W = {}; for (const [n, p] of tabs) W[n] = open(p, role(n), '', null, LS, sess[n]);
-    const shows = (w, sel) => !$(w, sel).hidden && $(w, '#login').hidden;
+    const shows = (w, sel) => seen(w, sel) && !seen(w, '#login');
     const check = () => tabs.every(([n, , sel]) => shows(W[n], sel));
     await waitFor(check, 8000);
     ok('seven tabs in one browser each open their own page', check(), tabs.filter(([n, , sel]) => !shows(W[n], sel)).map(t => t[0]).join(','));
-    ok('the projector link did not touch the shared staff login', LS['lottery.adm'] === ADM && $(W.proj, '#ctrl').hidden === true && $(W.stage, '#ctrl').hidden === false);
+    ok('the projector link did not touch the shared staff login', LS['lottery.adm'] === ADM && !seen(W.proj, '#ctrl') && seen(W.stage, '#ctrl'));
     ok('two desk tabs keep their own keys', sess.desk1['lottery.desk'] === kD1 && sess.desk2['lottery.desk'] === kD2);
     for (const [n, p] of tabs) { W[n].close(); W[n] = open(p, role(n), '', null, LS, sess[n]); }
     await waitFor(check, 8000);
@@ -331,6 +338,30 @@ let ADM;
     const p2 = open({ v: 's', k: kS }, 'projector', '', null, LS, {});
     await sleep(5); const first = $(p2, '#stage').className;
     ok('while loading, the projector shows the green stage, not the white layout', /\bth\b/.test(first) && /\bboot\b/.test(first), first);
+    ok('the projector marks itself before anything is drawn (no top bar, green background)', p2.document.documentElement.getAttribute('data-v') === 's' && p2.getComputedStyle($(p2, '#top')).display === 'none');
+    const t2 = open({ v: 't', k: kT }, 'tab2', '', null, LS, {}), h2 = open({ v: 'h', k: kH }, 'host2', '', null, LS, {}), ad2 = open({ v: 'admin' }, 'adm2', '', null, LS, {});
+    ok('tablet and host also mark themselves; the staff page does not', t2.document.documentElement.getAttribute('data-v') === 't' && h2.document.documentElement.getAttribute('data-v') === 'h' && !ad2.document.documentElement.hasAttribute('data-v'));
+    t2.close(); h2.close(); ad2.close();
+    // the staff big screen follows a prize change made in 現場控制
+    const other = pz('四獎').id, sel = $(A, '#rp-prize');
+    await waitFor(() => [...sel.options].some(o => o.value === other), 4000);
+    sel.value = other; sel.dispatchEvent(new A.Event('change'));
+    await waitFor(() => $(W.stage, '#s-prize').value === other, 10000);
+    ok('the staff big screen follows the prize picked in 現場控制', $(W.stage, '#s-prize').value === other, $(W.stage, '#s-prize').value);
+    const back = pz('三獎').id; $(W.stage, '#s-prize').value = back; $(W.stage, '#s-prize').dispatchEvent(new W.stage.Event('change'));
+    await waitFor(() => JSON.parse(g.state.props.stage).prizeId === back, 4000);
+    await waitFor(() => $(A, '#rp-prize').value === back, 10000);
+    ok('a pick on the staff big screen shows in 現場控制 too', $(A, '#rp-prize').value === back);
+    ok('admin people search box is on screen in the people tab', (() => { $$(W.admin, '.tabs button').find(x => x.dataset.t === 'people').click(); return true; })() && await waitFor(() => seen(W.admin, '#pq'), 3000));
+    ok('lookup page shows its form when lookup is on', seen(W.look, '#lq-f') && !seen(W.look, '#lq-off'));
+    // a bare address in a tab that was a lookup page a while ago must not come back as the lookup page
+    const old = { 'lottery.page': JSON.stringify({ v: 'q', at: Date.now() - 6 * 60000 }) }, bare = open({}, 'bare', '', null, {}, old);
+    await waitFor(() => seen(bare, '#q') || (seen(bare, '#m') && /重新掃描/.test($(bare, '#m').textContent)), 6000);
+    ok('after a few minutes a bare address no longer reuses the old page', seen(bare, '#m') && !seen(bare, '#q') && /重新掃描/.test($(bare, '#m').textContent), ['#m', '#q', '#login', '#admin', '#stage'].filter(x => seen(bare, x)).join() + ' ' + $(bare, '#m').textContent.slice(0, 60) + ' ' + bare.location.hash);
+    const fresh = { 'lottery.page': JSON.stringify({ v: 'q', at: Date.now() - 30000 }) }, bare2 = open({}, 'bare', '', null, {}, fresh);
+    await waitFor(() => seen(bare2, '#lq-title'), 4000);
+    ok('right after a sign-in that lost the address, the tab comes back to its page', seen(bare2, '#lq-title'));
+    bare.close(); bare2.close();
     Object.values(W).forEach(w => w.close()); a2.close(); p2.close();
   }
 

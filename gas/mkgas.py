@@ -31,7 +31,7 @@ def build(head_scripts, bg_css):
 import cv2
 _im = cv2.resize(cv2.imread(os.path.join(PUB, 'art/stage-bg.jpg')), (1600, 900), interpolation=cv2.INTER_AREA)
 bg = base64.b64encode(cv2.imencode('.jpg', _im, [cv2.IMWRITE_JPEG_QUALITY, 80, cv2.IMWRITE_JPEG_PROGRESSIVE, 1])[1].tobytes()).decode()
-index = build("<script>window.LD_BOOT=<?!= boot ?>;window.LD_ART=<?!= include_('Bg') ?>;</script><script>" + shim + '</script>', '')
+index = build("<script>window.LD_ART=<?!= include_('Bg') ?>;</script><script>" + shim + '</script>', '').replace('<meta charset="utf-8">', '<meta charset="utf-8"><script>window.LD_BOOT=<?!= boot ?>;</script>', 1)
 open(os.path.join(out, 'Index.html'), 'w', encoding='utf-8').write(index)
 def b64(name, mime):
     return 'data:' + mime + ';base64,' + base64.b64encode(open(os.path.join(PUB, 'art', name), 'rb').read()).decode()
